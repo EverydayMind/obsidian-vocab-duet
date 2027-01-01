@@ -294,19 +294,20 @@ export class Saver {
         if (
           undoState(record, await this.app.vault.read(file)).state !==
             "ready" ||
+          this.app.vault.getFileByPath(path) !== file ||
           this.editors(file).some(
             ({ editor }) => lf(editor.getValue()) !== lf(current),
           )
         )
           return failure("undoChanged");
         await this.app.fileManager.trashFile(file);
-        if (this.app.vault.getFileByPath(path))
+        if (this.app.vault.getFileByPath(file.path) === file)
           throw new Error("Trash verification failed");
       } else {
         await this.change(file, path, current, state.text);
       }
       this.app.saveLocalStorage(storageKey, null);
-      return success(path);
+      return success(file.path);
     } catch (error) {
       return error instanceof Conflict
         ? failure("undoChanged")

@@ -77,7 +77,8 @@ export async function checkRefusals(
   provider: TextGenerationProviderV1,
   callerPluginId: string,
 ): Promise<string[]> {
-  const { connectionFingerprint } = await provider.describe();
+  const { available, connectionFingerprint } = await provider.describe();
+  if (!available) return ["it is not available, so this needs a connection"];
   const good: TextGenerationRequest = {
     requestId: "conformance-refusal",
     callerPluginId,

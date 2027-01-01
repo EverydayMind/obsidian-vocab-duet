@@ -119,6 +119,36 @@ test("refuses when an editor is opened or changed in the last moment", async () 
   expect(readContent(file)).toBe("Before");
 });
 
+test("says where a note is that was renamed during the undo", async () => {
+  const { saver, create, rename, readContent, process } = fixture();
+  const file = create("note.md", "Before");
+  await saver.save(await planned(saver, file.path));
+  const write = process.getMockImplementation();
+  process.mockImplementationOnce(async (note, change) => {
+    const text = (await write?.(note, change)) ?? "";
+    rename("note.md", "moved.md");
+    return text;
+  });
+  expect(await saver.undo()).toEqual({ ok: true, value: "moved.md" });
+  expect(readContent(file)).toBe("Before");
+});
+
+test("does not move a new note to the trash that was renamed after the question", async () => {
+  const { saver, create, rename, read, trashFile } = fixture();
+  const plan = await saver.plan("new.md", true, block);
+  if (!plan.ok) throw new Error("No plan");
+  await saver.save(plan.value);
+  const text = read.getMockImplementation();
+  read.mockImplementationOnce(async (note) => (await text?.(note)) ?? "");
+  read.mockImplementationOnce(async (note) => {
+    rename("new.md", "moved.md");
+    create("new.md", "Another note");
+    return (await text?.(note)) ?? "";
+  });
+  expect(await saver.undo()).toMatchObject({ ok: false });
+  expect(trashFile).not.toHaveBeenCalled();
+});
+
 test("undoes the last save of a note that was renamed since", async () => {
   const { saver, create, rename, readContent } = fixture();
   const file = create("Words/note.md", "Before");

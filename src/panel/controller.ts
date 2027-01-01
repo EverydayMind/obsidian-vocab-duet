@@ -501,6 +501,8 @@ export class Controller {
         }
         await this.library.remember(result.value).catch(() => undefined);
         if (revision === this.revision) await this.find();
+        // The plan that was carried out must not be offered again.
+        if (this.plan === plan) await this.refreshPlan();
       } else if (revision === this.revision) {
         this.saveMessage = result.problem;
         if (result.problem === "changed" || result.problem === "collision")

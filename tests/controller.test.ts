@@ -279,6 +279,25 @@ test("makes the plan again when its note is renamed", async () => {
   expect(controller.savedPath).toBe("moved.md");
 });
 
+test("does not offer a finished plan again after a failed search", async () => {
+  const { controller, app, read, create } = fixture();
+  controller.setWord("charge");
+  await controller.find();
+  controller.pasted = reply("charge", dialogue.question);
+  await controller.checkAnswer();
+  const plan = controller.plan;
+  create("Vocabulary/other.md", "Other");
+  const text = read.getMockImplementation();
+  read.mockImplementation(async (file) => {
+    if (file.path === "Vocabulary/other.md") throw new Error("locked");
+    return (await text?.(file)) ?? "";
+  });
+  await controller.save();
+  expect(controller.findState).toBe("failed");
+  expect(app.vault.getFileByPath(plan?.path ?? "")).not.toBeNull();
+  expect(controller.plan).not.toBe(plan);
+});
+
 test("a failed search offers nothing that was found before", async () => {
   const { controller, read } = fixture();
   controller.setWord("charge");

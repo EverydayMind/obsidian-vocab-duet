@@ -81,11 +81,12 @@ export class SelectedWords {
     ) {
       const leaf = markdownLeaf(this.app, origin);
       const range = selection.getRangeAt(0);
-      const end = range.endContainer;
+      const preview = origin.closest(".markdown-preview-view");
       const view = leaf?.view;
       if (
         view instanceof MarkdownView &&
-        origin.closest(".markdown-preview-view")?.contains(end) &&
+        preview?.contains(range.startContainer) &&
+        preview.contains(range.endContainer) &&
         // A word with its readings is short; do not copy a whole note.
         range.toString().length <= 400
       ) {
