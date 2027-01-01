@@ -127,3 +127,38 @@ button.vocab-duet-play {
   min-width: 44px;
   min-height: 44px;
 }
+
+.vocab-duet-model-status:not(:empty) {
+  flex: none;
+  padding: var(--size-4-2) var(--size-4-4);
+  max-height: 25vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+}
+
+.vocab-duet-model {
+  margin-block-end: var(--size-4-3);
+}
+
+.vocab-duet-model div {
+  margin-block-start: var(--size-4-1);
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+}
+
+.setting-item.vocab-duet-server {
+  flex-wrap: wrap;
+}
+
+.vocab-duet-server .setting-item-info {
+  flex: 1 0 100%;
+  margin-block-end: var(--size-4-2);
+}
+
+.vocab-duet-request button {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

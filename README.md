@@ -7,11 +7,11 @@ For language learners who want to see how words are used in conversation. Look u
 - One word, each of its uses on its own: _charge_ as "to bill", as "to recharge" and as "a fee".
 - Every dialogue has two lines, usually a question and an answer, a translation of both, the situation and, for Japanese, furigana.
 - What you keep is plain Markdown in your vault. It stays readable without the plugin.
-- You choose the AI: another plugin of yours, or any chat that you copy the request into.
+- Choose an AI service and model, or copy the request into an AI chat.
 
 ## Install
 
-Requires Obsidian 1.8.7 or later.
+Requires Obsidian 1.11.5 or later.
 
 1. Download `main.js`, `manifest.json` and `styles.css` from the latest release, or build them as described in [Development](#development).
 2. Copy the three files to `<Vault>/.obsidian/plugins/vocab-duet/`.
@@ -22,7 +22,7 @@ Requires Obsidian 1.8.7 or later.
 1. Select a word in a note and run the command **Use selected word**, or open the panel and type one. You can also type a word in your translation language to find equivalent expressions.
 2. Dialogues that you already saved appear first. Looking up a word never asks an AI.
 3. Choose 3 or about 10 new dialogues and get them in one of two ways:
-   - **Make dialogues** sends the request to the AI plugin that is shown there.
+   - **Make dialogues** sends the request directly to the selected AI service and model.
    - **Copy request** puts the request on the clipboard. Paste it into any AI chat, then bring the answer back with **Paste answer**.
 4. Check the draft. Edit a line, or clear the ones you do not want. Dialogues that you already have are marked.
 5. Choose a new note, the end of the open note or the end of another note. The panel shows the exact text that will be added. **Save** writes it, and **Undo** takes it back as long as the note has not been changed since.
@@ -65,25 +65,37 @@ In the note, ▶ plays one line, one dialogue or everything for the word. Comman
 
 Listening needs a speech plugin, such as [Selection Aloud](https://github.com/everydaymind/obsidian-selection-aloud). Everything else works without one.
 
-### Which AI plugins work
+## Connect to an AI service
 
-The ones that offer [`text-generation-v1`](contracts/text-generation-v1/README.md). One of them is [Verbex](https://github.com/everydaymind/obsidian-verbex) from version 0.20.0 (desktop only), which shows you every request and asks before it sends it. The plugin finds them by itself and lists them in its settings. The login, the key and the model stay with the AI plugin.
+In **Vocab Duet → AI**, choose **Add AI service**. For a service that uses an API key, follow the link in its settings row, then create or select a secret with Obsidian’s secret picker. When you have a connection, choose a **Model** in settings or in the panel. The picker searches all connected services and puts recently used models first. For compatible servers you can enter the model ID by hand.
 
-If you have none, copy and paste works with every AI service.
+| AI service               | What you need                                    | Where requests go                                                              |
+| ------------------------ | ------------------------------------------------ | ------------------------------------------------------------------------------ |
+| ChatGPT plan             | Sign in to ChatGPT on desktop and allow plan use | `api.openai.com`. Sign-in uses `auth.openai.com` and returns to this computer. |
+| OpenRouter               | API key                                          | `openrouter.ai`                                                                |
+| OpenAI                   | API key                                          | `api.openai.com`                                                               |
+| Anthropic (Claude)       | API key                                          | `api.anthropic.com`                                                            |
+| Google Gemini            | API key                                          | `generativelanguage.googleapis.com`                                            |
+| Ollama                   | Server address                                   | `localhost:11434` by default                                                   |
+| LM Studio                | Server address                                   | `localhost:1234` by default                                                    |
+| OpenAI-compatible server | Server address and an API key if required        | The address you enter                                                          |
+
+Obsidian Keychain stores API keys and ChatGPT account details and tokens on the device. Vocab Duet saves AI service names, addresses and secret names in its synced settings. Your model and recent choices are stored per device. Use copy and paste if you have no AI service connected.
+
+A ChatGPT plan request uses your plan’s allowance. **Manage usage** opens your usage settings. API-key calls use the account and billing terms for that key. **Cancel** stops Vocab Duet from waiting for the answer. The AI service may still process the request and count or charge for it.
 
 ### On a phone
 
-The panel, copying and pasting, saving, reviewing and hiding work on phones and tablets. An AI plugin or a speech plugin has to support mobile itself. This has been tested with the mobile mode of the desktop app, not on a real phone.
+API-key services work on phones and tablets. To use Ollama, LM Studio or another server running on your computer, enter the computer’s network address. A speech plugin must support mobile to play dialogues on a phone.
 
-## What is sent
+## What goes where
 
-Nothing is sent without your click. A request contains the word, the instructions for the dialogues and, if you leave it on, the uses and situations that you already saved for this word. The panel lists them before you send. Your notes are not sent.
+The panel shows the destination before you send the request. The selected service receives the word, the dialogue instructions, and the saved usages and situations shown in the panel if you enable that option. Vocab Duet sends this content when you choose **Make dialogues**. Your notes are not sent otherwise. Requests to an `http` address on another device are not encrypted.
 
 AI answers can contain mistakes. Check a dialogue before you learn it.
 
 ## For plugin developers
 
-- [`contracts/text-generation-v1`](contracts/text-generation-v1/README.md): offer your AI plugin to this one and to others. [`examples/text-provider`](examples/text-provider/README.md) is a small provider to start from, and `conformance.ts` checks yours.
 - [`contracts/speech-playback-v1`](contracts/speech-playback-v1/README.md): offer your speech plugin.
 
 ## Development

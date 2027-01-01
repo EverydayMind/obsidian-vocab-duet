@@ -7,7 +7,12 @@ await suite(
   "mobile",
   {
     mobile: true,
-    pluginData: { "vocab-duet": KOREAN_TRANSLATION },
+    pluginData: {
+      "vocab-duet": {
+        ...KOREAN_TRANSLATION,
+        connections: [{ id: "openai", kind: "openai", secret: "test-openai" }],
+      },
+    },
     files: { "a.md": "A note.\n" },
   },
   {
@@ -54,6 +59,65 @@ await suite(
       ok(
         sizes.every(([w, h]) => w >= 44 && h >= 44),
         JSON.stringify(sizes.slice(0, 4)),
+      );
+    },
+    "selects an API-key model and generates answers on mobile": async (app) => {
+      await app.run((answer) => {
+        window.app.secretStorage.setSecret("test-openai", "mobile-key");
+        window.mobileCalls = [];
+        window.app.plugins.plugins["vocab-duet"].http = async (request) => {
+          window.mobileCalls.push(request);
+          if (request.headers.Authorization !== "Bearer mobile-key")
+            return { status: 401, text: "{}" };
+          const body = request.url.endsWith("/models")
+            ? { data: [{ id: "mobile-model" }] }
+            : {
+                choices: [
+                  { finish_reason: "stop", message: { content: answer } },
+                ],
+              };
+          return { status: 200, text: JSON.stringify(body) };
+        };
+      }, CHARGE);
+      const settings = await app.settings();
+      await settings.pressText(".setting-item button", "Add AI service");
+      await settings.atText(".prompt .suggestion-item", "OpenRouter");
+      equal(
+        await settings.run(() =>
+          [...document.querySelectorAll(".prompt .suggestion-item")].some(
+            (item) => item.textContent.includes("ChatGPT"),
+          ),
+        ),
+        false,
+      );
+      await settings.key("Escape");
+      await settings.pressText(".setting-item button", "Choose model");
+      await settings.pressText(".prompt .suggestion-item", "mobile-model");
+      await app.closeSettings();
+      await app.run(() =>
+        window.app.commands.executeCommandById("vocab-duet:open"),
+      );
+      await app.press(".vocab-duet-search input[type=text]");
+      await app.key("a", { mods: ["Ctrl"] });
+      await app.key("Backspace");
+      await app.type("charge");
+      await app.key("Enter");
+      await app.pressText(".vocab-duet-panel button", "Make dialogues");
+      await app.until(() =>
+        window.mobileCalls.some((call) =>
+          call.url.endsWith("/chat/completions"),
+        ),
+      );
+      await app.until(
+        () => document.querySelectorAll(".vocab-duet-row").length === 3,
+      );
+      equal(
+        await app.run(() =>
+          window.mobileCalls.every(
+            (call) => call.headers.Authorization === "Bearer mobile-key",
+          ),
+        ),
+        true,
       );
     },
   },

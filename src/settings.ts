@@ -10,10 +10,16 @@ import {
   type Plugin,
   type SettingDefinitionRender,
 } from "obsidian";
-import { describe } from "./ai";
+import type { Ai } from "./ai";
+import { AiSettings } from "./ai-settings";
+import {
+  connectionName,
+  readConnections,
+  type Connection,
+} from "./ai/services";
 import { languageName, languageTag, primary } from "./core/languages";
 import { isKorean, t, uiLocale } from "./i18n";
-import { speechOffers, textOffers } from "./plugins";
+import { speechOffers } from "./plugins";
 
 interface LearnedLanguage {
   code: string;
@@ -32,7 +38,7 @@ export interface Settings extends Record<string, unknown> {
   language: string;
   translation: string;
   size: "quick" | "full";
-  aiPlugin: string;
+  connections: Connection[];
   speechPlugin: string;
   showTranslations: boolean;
   showReadings: boolean;
@@ -108,8 +114,9 @@ export function readSettings(data: unknown): Settings {
     }
   }
   const selected = settingTag(raw.language);
+  const { aiPlugin: _oldAi, ...saved } = raw;
   return {
-    ...raw,
+    ...saved,
     folder,
     languages,
     translation,
@@ -127,7 +134,7 @@ export function readSettings(data: unknown): Settings {
       languages.find(({ code }) => code === selected)?.code ??
       languages[0]!.code,
     size: raw.size === "full" ? "full" : "quick",
-    aiPlugin: typeof raw.aiPlugin === "string" ? raw.aiPlugin : "",
+    connections: readConnections(raw.connections),
     speechPlugin: typeof raw.speechPlugin === "string" ? raw.speechPlugin : "",
     showTranslations:
       typeof raw.showTranslations === "boolean" ? raw.showTranslations : true,
@@ -179,14 +186,27 @@ function obsidianLanguage(): string {
 }
 
 export class SettingsTab extends PluginSettingTab {
+  private aiSettings: AiSettings;
   constructor(
     app: App,
     plugin: Plugin,
     private settings: Settings,
+    ai: Ai,
     private persist: () => Promise<void>,
     private scanAll: () => Promise<void>,
   ) {
     super(app, plugin);
+    this.aiSettings = new AiSettings(
+      app,
+      settings,
+      ai,
+      () => this.redraw(),
+      persist,
+    );
+  }
+
+  override hide(): void {
+    this.aiSettings.close();
   }
 
   override display(): void {
@@ -211,7 +231,18 @@ export class SettingsTab extends PluginSettingTab {
         name: t("translationLanguage"),
         render: (row) => this.translation(row),
       },
-      { name: t("aiPlugin"), render: (row) => this.ai(row) },
+      {
+        name: "AI",
+        render: (row) => {
+          row.setHeading();
+        },
+      },
+      { name: t("model"), render: (row) => this.aiSettings.pick(row) },
+      ...this.settings.connections.map((connection) => ({
+        name: connectionName(connection),
+        render: (row: Setting) => this.aiSettings.connection(row, connection),
+      })),
+      { name: t("addAiService"), render: (row) => this.aiSettings.add(row) },
       { name: t("speechPlugin"), render: (row) => this.speech(row) },
       { name: t("saved"), render: (row) => this.scan(row) },
     ];
@@ -233,7 +264,7 @@ export class SettingsTab extends PluginSettingTab {
       )
       .addButton((button) =>
         button
-          .setButtonText(t("removeLanguage"))
+          .setButtonText(t("remove"))
           .setDisabled(this.settings.languages.length === 1)
           .onClick(async () => {
             if (this.settings.languages.length === 1) return;
@@ -299,33 +330,6 @@ export class SettingsTab extends PluginSettingTab {
           ).open();
         }),
     );
-  }
-
-  private ai(ai: Setting): void {
-    const texts = textOffers(this.app);
-    if (!texts.length) ai.setDesc(t("noAi"));
-    ai.addDropdown((select) => {
-      select.addOption("", t("automatic"));
-      for (const offer of texts) {
-        select.addOption(offer.id, offer.name);
-        void describe(offer).then((info) => {
-          const option = [...select.selectEl.options].find(
-            ({ value }) => value === offer.id,
-          );
-          if (option)
-            option.text = `${offer.name} (${info?.modelName || t("unavailable")})`;
-        });
-      }
-      if (
-        this.settings.aiPlugin &&
-        !texts.some(({ id }) => id === this.settings.aiPlugin)
-      )
-        select.addOption(this.settings.aiPlugin, t("unavailable"));
-      select.setValue(this.settings.aiPlugin).onChange(async (value) => {
-        this.settings.aiPlugin = value;
-        await this.persist();
-      });
-    });
   }
 
   private speech(speech: Setting): void {

@@ -6,6 +6,9 @@ import {
   type TFile,
   type WorkspaceLeaf,
 } from "obsidian";
+import type { Ai } from "../ai";
+import { connectionName, destination, planUsage } from "../ai/services";
+import { ModelPicker } from "./model-picker";
 import { languageName } from "../core/languages";
 import { sceneIcon } from "../core/scenes";
 import { pluginName, saveLabel, t, uiLocale } from "../i18n";
@@ -76,12 +79,15 @@ let panelCount = 0;
 export class PanelView extends ItemView {
   private unsubscribe?: () => void;
   private chooser?: ChooseNote;
+  private picker?: ModelPicker;
   private radioName = `vocab-duet-target-${++panelCount}`;
 
   constructor(
     leaf: WorkspaceLeaf,
     private controller: Controller,
     private speech: Speech,
+    private ai: Ai,
+    private openSettings: () => void,
   ) {
     super(leaf);
   }
@@ -107,7 +113,6 @@ export class PanelView extends ItemView {
     const language = labeled(search, t("language")).createEl("select");
     const find = () => {
       void this.controller.find();
-      void this.controller.refreshConnection();
     };
     word.addEventListener("input", () => this.controller.setWord(word.value));
     word.addEventListener("keydown", (event) => {
@@ -184,13 +189,13 @@ export class PanelView extends ItemView {
     this.unsubscribe = this.controller.subscribe(() => keepFocus(panel, draw));
     this.controller.setCurrent(currentNote(this.app));
     draw();
-    void this.controller.refreshConnection();
   }
 
   override async onClose(): Promise<void> {
     this.unsubscribe?.();
     this.unsubscribe = undefined;
     this.chooser?.close();
+    this.picker?.close();
     this.contentEl.empty();
   }
 
@@ -216,6 +221,28 @@ export class PanelView extends ItemView {
     const knownOpen = parent.querySelector("details")?.open ?? false;
     parent.empty();
     parent.createEl("h4", { text: t("request") });
+    const connections = this.ai.connections();
+    const connection = this.ai.selection()?.connection;
+    const unavailable = connection && this.ai.problem(connection);
+    if (connections.length) {
+      const model = parent.createDiv({ cls: "vocab-duet-model" });
+      action(model, this.ai.label(), () => {
+        this.picker = new ModelPicker(this.app, this.ai);
+        this.picker.open();
+      });
+      if (connection) {
+        if (unavailable) {
+          model.createDiv({
+            text: `${connectionName(connection)} · ${t(unavailable)}`,
+          });
+        } else if (connection.kind === "chatgpt") {
+          const status = model.createDiv({ text: t("planInUse") + " · " });
+          status.createEl("a", { text: t("manageUsage"), href: planUsage });
+        } else {
+          model.createDiv({ text: destination(connection) });
+        }
+      }
+    }
     const size = labeled(parent, t("size")).createEl("select");
     for (const value of ["quick", "full"] as const)
       size.createEl("option", { value, text: t(value) });
@@ -223,18 +250,6 @@ export class PanelView extends ItemView {
     size.addEventListener("change", () => {
       void control.setSize(size.value === "full" ? "full" : "quick");
     });
-    const connection = control.connection;
-    if (connection) {
-      const { description, offer } = connection;
-      parent.createDiv({
-        text: [offer.name, description.modelName].filter(Boolean).join(" · "),
-      });
-      parent.createDiv({
-        text: description.available
-          ? t(description.location)
-          : description.reason || t("unavailable"),
-      });
-    } else parent.createDiv({ text: t("noAi") });
     const known = control.known;
     if (known.length) {
       check(parent, t("known"), control.includeKnown, (value) =>
@@ -260,7 +275,13 @@ export class PanelView extends ItemView {
       }
     }
     const buttons = parent.createDiv({ cls: "vocab-duet-actions" });
-    if (connection?.description.available)
+    if (!connections.length || unavailable)
+      action(
+        buttons,
+        t(connections.length ? "openSettings" : "connectAi"),
+        this.openSettings,
+      );
+    else if (connection)
       action(buttons, t("make"), () => {
         void control.generate();
       }).disabled =

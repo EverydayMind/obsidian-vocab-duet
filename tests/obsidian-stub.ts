@@ -45,3 +45,11 @@ export class Setting {}
 export class Notice {
   constructor(public message: string) {}
 }
+
+export const Platform = { isDesktop: true };
+export class Modal {}
+export class SecretComponent {}
+export function prepareFuzzySearch() {}
+export function requestUrl() {
+  throw new Error("Replace the network in tests");
+}

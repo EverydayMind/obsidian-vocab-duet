@@ -223,14 +223,18 @@ export class NoteView {
         child.restore.push(() => wrapper.replaceWith(...wrapper.childNodes));
       }
       text.dataset.vocabLine = line.key;
+      text.lang = language;
       const row = text;
       child.restore.push(() => {
         delete row.dataset.vocabLine;
+        row.removeAttribute("lang");
         row.classList.remove("vocab-duet-playing");
       });
       button(text, kind, [line]);
     };
     if (title && titleText && usage) {
+      title.lang = language;
+      child.restore.push(() => title.removeAttribute("lang"));
       button(
         title,
         "word",

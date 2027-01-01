@@ -1,34 +1,12 @@
-import type { TFile } from "obsidian";
 import { expect, test, vi } from "vitest";
-import type { TextGenerationResult } from "../contracts/text-generation-v1";
-import type { Connection } from "../src/ai";
+import type { Result } from "../src/ai";
+import type { DialogueRequest } from "../src/core/prompt";
 import { Library } from "../src/library";
 import { Controller } from "../src/panel/controller";
 import { Saver } from "../src/save";
 import { readSettings } from "../src/settings";
 import { dialogue, rawDialogue, rawHeadword, usage } from "./core/examples";
-import { asFile, fakeVault } from "./fake-vault";
-
-const connection: Connection = {
-  offer: {
-    id: "model",
-    name: "Model",
-    instance: {},
-    provider: {
-      protocol: "obsidian-text-generation",
-      protocolVersion: 1,
-      describe: async () => connection.description,
-      generateText: async () => ({ ok: false, code: "FAILED", requestId: "" }),
-    },
-  },
-  description: {
-    available: true,
-    modelName: "Test",
-    location: "external",
-    connectionFingerprint: "one",
-    capabilities: { jsonSchema: true },
-  },
-};
+import { fakeVault } from "./fake-vault";
 
 function fixture() {
   const vault = fakeVault();
@@ -43,21 +21,16 @@ function fixture() {
   const library = new Library(vault.app, settings, persist);
   const saver = new Saver(vault.app, async () => true);
   const generate = vi.fn(
-    async (
-      _connection: Connection,
-      _request: unknown,
-      _files: readonly TFile[],
-    ): Promise<TextGenerationResult> => ({
+    async (_request: DialogueRequest): Promise<Result> => ({
       ok: false,
-      requestId: "r",
-      code: "FAILED",
+      message: "Failed.",
     }),
   );
   const cancel = vi.fn();
   const controller = new Controller(
     settings,
     library,
-    { generate, cancel, connection: async () => connection },
+    { generate, cancel },
     saver,
     persist,
   );
@@ -81,19 +54,16 @@ test.each([
 ] as const)(
   "finds, generates, saves, and finds %s without generating again",
   async (query, headword, question, reading, lang) => {
-    const { controller, generate, create } = fixture();
-    const file = asFile(create("source.md", query));
+    const { controller, generate } = fixture();
     generate.mockResolvedValue({
       ok: true,
-      requestId: "r",
       text: reply(headword, question, reading),
-      finishReason: "stop",
+      truncated: false,
     });
-    await controller.useSelected({ text: query, file });
+    await controller.useSelected({ text: query });
     expect(generate).not.toHaveBeenCalled();
-    await controller.refreshConnection();
     await controller.generate();
-    expect(generate.mock.calls[0]?.[2]).toEqual([file]);
+    expect(generate.mock.calls[0]?.[0].userPrompt).toContain(query);
     expect(controller.draft?.value.groups[0]?.usage.word).toBe(headword);
     expect(controller.count).toBe(1);
     expect(controller.plan?.path).toBe(`Vocabulary/${lang}/${query}.md`);
@@ -184,18 +154,16 @@ test("edits five texts with validation and rebuilds the exact preview", async ()
   expect(controller.plan?.addition).toContain("배달 요금을 묻는 손님");
 });
 
-test("drops a result after the word changes and removes the selection provenance", async () => {
-  const { controller, generate, cancel, create } = fixture();
-  const file = asFile(create("source.md", "charge"));
-  let finish: ((result: TextGenerationResult) => void) | undefined;
+test("drops a result after the word changes", async () => {
+  const { controller, generate, cancel } = fixture();
+  let finish: ((result: Result) => void) | undefined;
   generate.mockImplementationOnce(
     () =>
       new Promise((resolve) => {
         finish = resolve;
       }),
   );
-  await controller.useSelected({ text: "charge", file });
-  await controller.refreshConnection();
+  await controller.useSelected({ text: "charge" });
   const pending = controller.generate();
   expect(cancel).not.toHaveBeenCalled();
   controller.setWord("cut off");
@@ -203,20 +171,19 @@ test("drops a result after the word changes and removes the selection provenance
   await controller.find();
   finish?.({
     ok: true,
-    requestId: "r",
     text: reply("charge", dialogue.question),
-    finishReason: "stop",
+    truncated: false,
   });
   await pending;
   expect(controller.draft).toBeUndefined();
-  expect(controller.requestMessage).toContain("discarded");
+  expect(controller.requestMessage).toBe("");
   await controller.generate();
-  expect(generate.mock.calls[1]?.[2]).toEqual([]);
+  expect(generate.mock.calls[1]?.[0].userPrompt).toContain("cut off");
 });
 
 test("an answer that is pasted while a request runs is not replaced by it", async () => {
   const { controller, generate, cancel } = fixture();
-  let finish: (result: TextGenerationResult) => void = () => {};
+  let finish: (result: Result) => void = () => {};
   generate.mockReturnValueOnce(
     new Promise((resolve) => {
       finish = resolve;
@@ -224,7 +191,6 @@ test("an answer that is pasted while a request runs is not replaced by it", asyn
   );
   controller.setWord("charge");
   await controller.find();
-  await controller.refreshConnection();
   const pending = controller.generate();
   controller.pasted = reply("charge", dialogue.question);
   await controller.checkAnswer();
@@ -232,9 +198,8 @@ test("an answer that is pasted while a request runs is not replaced by it", asyn
   const draft = controller.draft;
   finish({
     ok: true,
-    requestId: "r",
     text: reply("charge", "Is there a **charge**?"),
-    finishReason: "stop",
+    truncated: false,
   });
   await pending;
   expect(controller.draft).toBe(draft);
@@ -320,7 +285,7 @@ test("a failed search offers nothing that was found before", async () => {
   expect(controller.known).toEqual([]);
 });
 
-test("only shares known-note paths when known usages are included", async () => {
+test("sends known usages only when included and never sends note paths", async () => {
   const { controller, generate } = fixture();
   controller.setWord("charge");
   await controller.find();
@@ -328,14 +293,15 @@ test("only shares known-note paths when known usages are included", async () => 
   await controller.checkAnswer();
   await controller.save();
   await controller.find();
-  await controller.refreshConnection();
   await controller.generate();
-  expect(generate.mock.calls[0]?.[2]?.map(({ path }) => path)).toEqual([
-    "Vocabulary/English/charge.md",
-  ]);
+  const withKnown = generate.mock.calls[0]?.[0].userPrompt;
+  expect(withKnown).toContain(dialogue.situation);
+  expect(withKnown).not.toContain("Vocabulary/English/charge.md");
   controller.setIncludeKnown(false);
   await controller.generate();
-  expect(generate.mock.calls[1]?.[2]).toEqual([]);
+  expect(generate.mock.calls[1]?.[0].userPrompt).not.toContain(
+    dialogue.situation,
+  );
 });
 
 test("keeps copied and drafted translations through a settings change", async () => {

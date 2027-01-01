@@ -1,4 +1,3 @@
-import type { TFile } from "obsidian";
 import type { DraftRow } from "../core/compare";
 import { compareDraft, groupUsages } from "../core/compare";
 import { cleanQuery, detect, scriptCheck } from "../core/languages";
@@ -8,7 +7,7 @@ import { buildRequest, requestAsText } from "../core/prompt";
 import { readReply, type Draft } from "../core/reply";
 import { noteName } from "../core/save-plan";
 import type { Dialogue, LanguageCode, UsageGroup } from "../core/types";
-import { sourceFiles, type Ai, type Connection } from "../ai";
+import type { Ai } from "../ai";
 import { t, type Message } from "../i18n";
 import type { Library, Match } from "../library";
 import { movedPath, type SavePlan, type Saver } from "../save";
@@ -39,7 +38,6 @@ interface RequestInput {
   translation: string;
   known: UsageGroup[];
   request: ReturnType<typeof buildRequest>;
-  files: TFile[];
 }
 
 export class Controller {
@@ -52,7 +50,6 @@ export class Controller {
   matches: Match[] = [];
   findState: FindState = "idle";
   includeKnown = true;
-  connection?: Connection;
   running = false;
   requestMessage = "";
   pasteOpen = false;
@@ -72,11 +69,9 @@ export class Controller {
 
   private editedPath = false;
   private createdPath?: string;
-  private selection?: TFile;
   private revision = 0;
   private findRevision = 0;
   private saveRevision = 0;
-  private connectionRevision = 0;
   private listeners = new Set<() => void>();
   private disposed = false;
   private copyInput?: RequestInput;
@@ -84,7 +79,7 @@ export class Controller {
   constructor(
     private settings: Settings,
     private library: Pick<Library, "find" | "remember">,
-    private ai: Pick<Ai, "connection" | "generate" | "cancel">,
+    private ai: Pick<Ai, "generate" | "cancel">,
     private saver: Pick<Saver, "plan" | "save" | "undo">,
     private persist: () => Promise<void>,
   ) {
@@ -107,13 +102,11 @@ export class Controller {
     this.disposed = true;
     this.revision++;
     this.saveRevision++;
-    this.connectionRevision++;
     this.ai.cancel();
     this.listeners.clear();
   }
 
   private reset(): void {
-    // The answer would be dropped, so do not let it cost anything more.
     if (this.running) this.ai.cancel();
     this.revision++;
     this.findRevision++;
@@ -141,7 +134,6 @@ export class Controller {
     if (word === this.word) return;
     this.reset();
     this.word = word;
-    this.selection = undefined;
     if (!this.languagePicked)
       this.language = detect(
         word,
@@ -152,9 +144,8 @@ export class Controller {
     this.notify();
   }
 
-  async useSelected({ text, file }: SelectedWord): Promise<void> {
+  async useSelected({ text }: SelectedWord): Promise<void> {
     this.setWord(text);
-    this.selection = file ?? undefined;
     await this.find();
   }
 
@@ -224,14 +215,6 @@ export class Controller {
     this.createdPath &&= moved(this.createdPath);
     if (this.path === path) this.notify();
     else void this.refreshPlan();
-  }
-
-  async refreshConnection(): Promise<void> {
-    const revision = ++this.connectionRevision;
-    const connection = await this.ai.connection();
-    if (revision !== this.connectionRevision) return;
-    this.connection = connection;
-    this.notify();
   }
 
   async find(): Promise<void> {
@@ -310,16 +293,11 @@ export class Controller {
     const { query, language } = this;
     const translation = translationLanguage(this.settings);
     const known = this.includeKnown ? this.known : [];
-    const files = sourceFiles(
-      this.selection,
-      known.length ? this.matches.map(({ file }) => file) : [],
-    );
     return {
       query,
       language,
       translation,
       known,
-      files,
       request: buildRequest({
         query,
         language,
@@ -358,35 +336,20 @@ export class Controller {
   }
 
   async generate(): Promise<void> {
-    const { connection } = this;
     const input = this.input();
-    if (!input || !connection?.description.available || this.running) return;
+    if (!input || this.running) return;
     const revision = this.revision;
     this.running = true;
     this.requestMessage = "";
     this.notify();
     try {
-      const result = await this.ai.generate(
-        connection,
-        input.request,
-        input.files,
-      );
-      if (this.disposed) return;
-      if (revision !== this.revision) {
-        // An answer that was pasted in the meantime has its own message.
-        if (!this.draft && this.raw === undefined)
-          this.requestMessage = t("CONNECTION_CHANGED");
-      } else if (!result.ok) {
-        this.requestMessage = result.message || t(result.code);
-        if (
-          result.code === "CONNECTION_CHANGED" ||
-          result.code === "NOT_CONNECTED"
-        )
-          void this.refreshConnection();
-      } else
-        await this.accept(result.text, input, result.finishReason !== "stop");
+      const result = await this.ai.generate(input.request);
+      if (this.disposed || revision !== this.revision) return;
+      if (!result.ok) this.requestMessage = result.message;
+      else await this.accept(result.text, input, result.truncated);
     } catch {
-      if (!this.disposed) this.requestMessage = t("FAILED");
+      if (!this.disposed && revision === this.revision)
+        this.requestMessage = t("generationFailed");
     } finally {
       this.running = false;
       this.notify();

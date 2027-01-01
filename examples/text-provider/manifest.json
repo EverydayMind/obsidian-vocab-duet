@@ -1,9 +1,0 @@
-{
-  "id": "example-text-provider",
-  "name": "Example Text Provider",
-  "version": "1.0.0",
-  "minAppVersion": "1.8.7",
-  "description": "Shows how a plugin offers text-generation-v1. It answers from its own settings and calls no model.",
-  "author": "everydaymind",
-  "isDesktopOnly": false
-}

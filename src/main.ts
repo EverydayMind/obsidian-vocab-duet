@@ -1,5 +1,6 @@
 import { Notice, Plugin } from "obsidian";
 import { Ai } from "./ai";
+import { http, type Http } from "./ai/http";
 import { ConfirmTrash } from "./confirm-trash";
 import { pluginName, t } from "./i18n";
 import { Library } from "./library";
@@ -19,6 +20,7 @@ import { Windows } from "./windows";
 
 export default class VocabDuetPlugin extends Plugin {
   controller!: Controller;
+  http: Http = http;
   private trashModal?: ConfirmTrash;
   private disposed = false;
 
@@ -30,6 +32,9 @@ export default class VocabDuetPlugin extends Plugin {
         ...settings,
         notes: [...settings.notes],
         languages: settings.languages.map((language) => ({ ...language })),
+        connections: settings.connections.map((connection) => ({
+          ...connection,
+        })),
       };
       settingsWrite = settingsWrite
         .then(() => this.saveData(snapshot))
@@ -55,7 +60,12 @@ export default class VocabDuetPlugin extends Plugin {
       );
     });
     const library = new Library(app, settings, persist);
-    const ai = new Ai(app, this.manifest.id, () => settings.aiPlugin);
+    const ai = new Ai(
+      app,
+      (request) => this.http(request),
+      () => settings.connections,
+      () => this.controller.settingsChanged(),
+    );
     const speech = new Speech(
       app,
       this.manifest.id,
@@ -85,6 +95,7 @@ export default class VocabDuetPlugin extends Plugin {
       this.disposed = true;
       library.dispose();
       controller.dispose();
+      ai.dispose();
       this.trashModal?.close();
       speech.stop();
       notes.dispose();
@@ -93,7 +104,8 @@ export default class VocabDuetPlugin extends Plugin {
 
     this.registerView(
       viewType,
-      (leaf) => new PanelView(leaf, controller, speech),
+      (leaf) =>
+        new PanelView(leaf, controller, speech, ai, () => this.openSettings()),
     );
     this.registerMarkdownPostProcessor((element, ctx) =>
       notes.process(element, ctx),
@@ -103,17 +115,16 @@ export default class VocabDuetPlugin extends Plugin {
         app,
         this,
         settings,
+        ai,
         async () => {
           controller.settingsChanged();
           await persist();
-          await controller.refreshConnection();
         },
         () => library.scanAll(),
       ),
     );
     this.registerEvent(
       vault.on("rename", (file, oldPath) => {
-        ai.moved(file);
         saver.renamed(oldPath, file.path);
         void library
           .renamed(file, oldPath)
@@ -124,7 +135,6 @@ export default class VocabDuetPlugin extends Plugin {
     );
     this.registerEvent(
       vault.on("delete", (file) => {
-        ai.moved(file);
         void library.moved(file.path).catch(() => new Notice(t("findFailed")));
       }),
     );
@@ -166,8 +176,8 @@ export default class VocabDuetPlugin extends Plugin {
       },
     });
     this.registerEvent(
-      workspace.on("editor-menu", (menu, editor, info) => {
-        const word = editorWord(editor, info.file);
+      workspace.on("editor-menu", (menu, editor) => {
+        const word = editorWord(editor);
         if (word)
           menu.addItem((item) =>
             item
@@ -217,6 +227,14 @@ export default class VocabDuetPlugin extends Plugin {
     });
   }
 
+  private openSettings(): void {
+    const { setting } = this.app as typeof this.app & {
+      setting: { open(): void; openTabById(id: string): void };
+    };
+    setting.open();
+    setting.openTabById(this.manifest.id);
+  }
+
   private async openPanel(): Promise<void> {
     const { workspace } = this.app;
     let leaf = workspace.getLeavesOfType(viewType)[0];
@@ -224,8 +242,6 @@ export default class VocabDuetPlugin extends Plugin {
       leaf = workspace.getRightLeaf(false) ?? undefined;
       if (!leaf) return;
       await leaf.setViewState({ type: viewType, active: true });
-    } else {
-      void this.controller.refreshConnection();
     }
     await workspace.revealLeaf(leaf);
   }

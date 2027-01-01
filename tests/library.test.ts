@@ -39,7 +39,7 @@ test("repairs broken settings, preserves unknown fields and localizes the defaul
     notes: ["a.md"],
     language: "en",
     size: "quick",
-    aiPlugin: "",
+    connections: [],
     speechPlugin: "",
     showTranslations: true,
     showReadings: false,

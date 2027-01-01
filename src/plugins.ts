@@ -1,19 +1,8 @@
 import type { App } from "obsidian";
 import {
-  TEXT_GENERATION_V1,
-  type TextGenerationProviderV1,
-} from "../contracts/text-generation-v1";
-import {
   SPEECH_PLAYBACK_V1,
   type SpeechPlaybackProviderV1,
 } from "../contracts/speech-playback-v1";
-
-export const textProtocol = "obsidian-text-generation";
-export const speechProtocol = "obsidian-speech-playback";
-type Protocol = typeof textProtocol | typeof speechProtocol;
-type Provider<P extends Protocol> = P extends typeof textProtocol
-  ? TextGenerationProviderV1
-  : SpeechPlaybackProviderV1;
 
 export interface Offer<T> {
   id: string;
@@ -22,12 +11,8 @@ export interface Offer<T> {
   provider: T;
 }
 
-export function offers<P extends Protocol>(
-  app: App,
-  symbol: symbol,
-  protocol: P,
-): Offer<Provider<P>>[] {
-  const result: Offer<Provider<P>>[] = [];
+export function speechOffers(app: App): Offer<SpeechPlaybackProviderV1>[] {
+  const result: Offer<SpeechPlaybackProviderV1>[] = [];
   try {
     const registry = (
       app as unknown as {
@@ -43,26 +28,23 @@ export function offers<P extends Protocol>(
       try {
         const instance = registry.plugins?.[id];
         if (typeof instance !== "object" || instance === null) continue;
-        const descriptor = Object.getOwnPropertyDescriptor(instance, symbol);
+        const descriptor = Object.getOwnPropertyDescriptor(
+          instance,
+          SPEECH_PLAYBACK_V1,
+        );
         if (
           !descriptor ||
           !Object.prototype.hasOwnProperty.call(descriptor, "value")
         )
           continue;
         const provider = descriptor.value as
-          | Partial<
-              TextGenerationProviderV1 &
-                Omit<SpeechPlaybackProviderV1, "protocol" | "describe">
-            >
-          | undefined;
+          Partial<SpeechPlaybackProviderV1> | undefined;
         if (
           !provider ||
-          provider.protocol !== (protocol as string) ||
+          provider.protocol !== "obsidian-speech-playback" ||
           provider.protocolVersion !== 1 ||
           typeof provider.describe !== "function" ||
-          typeof (protocol === textProtocol
-            ? provider.generateText
-            : provider.play) !== "function"
+          typeof provider.play !== "function"
         )
           continue;
         const manifest = (instance as { manifest?: { name?: unknown } })
@@ -71,7 +53,7 @@ export function offers<P extends Protocol>(
           id,
           name: typeof manifest?.name === "string" ? manifest.name : id,
           instance,
-          provider: provider as unknown as Provider<P>,
+          provider: provider as SpeechPlaybackProviderV1,
         });
       } catch {
         // Registry entries can disappear or be proxies.
@@ -89,12 +71,4 @@ export function choose<T>(list: Offer<T>[], id: string): Offer<T> | undefined {
     : list.length === 1
       ? list[0]
       : undefined;
-}
-
-export function textOffers(app: App) {
-  return offers(app, TEXT_GENERATION_V1, textProtocol);
-}
-
-export function speechOffers(app: App) {
-  return offers(app, SPEECH_PLAYBACK_V1, speechProtocol);
 }

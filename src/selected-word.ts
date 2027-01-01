@@ -1,17 +1,13 @@
 import {
-  getLinkpath,
   MarkdownView,
   type App,
   type Editor,
-  type TFile,
   type WorkspaceLeaf,
 } from "obsidian";
 import { cleanQuery } from "./core/languages";
 
 export interface SelectedWord {
   text: string;
-  /** The note it comes from. Its path can change before it is sent. */
-  file?: TFile | null;
 }
 
 export function currentNote(app: App): string {
@@ -19,12 +15,9 @@ export function currentNote(app: App): string {
   return file?.extension.toLowerCase() === "md" ? file.path : "";
 }
 
-export function editorWord(
-  editor: Editor,
-  file?: TFile | null,
-): SelectedWord | undefined {
+export function editorWord(editor: Editor): SelectedWord | undefined {
   const text = editor.getSelection();
-  return cleanQuery(text).ok ? { text, file } : undefined;
+  return cleanQuery(text).ok ? { text } : undefined;
 }
 
 export function markdownLeaf(
@@ -44,21 +37,6 @@ export function markdownLeaf(
 }
 
 const embed = ".internal-embed";
-
-/** Text of an embedded note belongs to that note, not to the one around it. */
-function sourceOf(
-  app: App,
-  element: Element | null | undefined,
-  host: TFile | null,
-): TFile | null {
-  const inside = element?.closest(embed);
-  if (!inside) return host;
-  const around = sourceOf(app, inside.parentElement, host);
-  const path = getLinkpath(inside.getAttribute("src") ?? "");
-  return around && path
-    ? app.metadataCache.getFirstLinkpathDest(path, around.path)
-    : around;
-}
 
 const overlay = ".prompt, .menu, .modal";
 
@@ -95,14 +73,12 @@ export class SelectedWords {
           .querySelectorAll("rt, rp, button")
           .forEach((element) => element.remove());
         const text = fragment.textContent ?? "";
-        const file = sourceOf(this.app, origin, view.file);
         if (
-          file &&
           cleanQuery(text).ok &&
           !fragment.querySelector(embed) &&
           !origin.closest("rt, rp, button")
         ) {
-          this.recent.set(doc, { text, file });
+          this.recent.set(doc, { text });
           return;
         }
       }
@@ -121,7 +97,7 @@ export class SelectedWords {
   get(doc: Document): SelectedWord | undefined {
     const view = this.app.workspace.getActiveViewOfType(MarkdownView);
     if (view?.getMode() === "source") {
-      const selected = editorWord(view.editor, view.file);
+      const selected = editorWord(view.editor);
       if (selected) return selected;
     }
     const selection = doc.getSelection();

@@ -88,7 +88,7 @@ function heading(
   path: string | undefined,
   speech: Speech,
 ): void {
-  const title = parent.createEl("h5");
+  const title = parent.createEl("h5", { attr: { lang: language } });
   if (
     language.split("-")[0] === "ja" &&
     /^[ぁ-ゖァ-ヺー]+$/u.test(usage.reading)
@@ -127,7 +127,7 @@ function exchange(
     speech.play({ kind: "dialogue", lines, path }),
   );
   for (const [index, line] of lines.entries()) {
-    const row = parent.createDiv({ attr: { dir: "auto" } });
+    const row = parent.createDiv({ attr: { dir: "auto", lang: language } });
     row.dataset.vocabLine = line.key;
     markup(row, index === 0 ? dialogue.question : dialogue.answer);
     playButton(row, "line", () =>
