@@ -82,6 +82,9 @@ export function playButton(
   });
   setIcon(button, "play");
   button.addEventListener("mousedown", quiet);
+  // Older versions of Obsidian take two quick clicks in the reading view for a
+  // double click, which opens the editor.
+  button.addEventListener("pointerup", (event) => event.preventDefault());
   button.addEventListener("click", (event) => {
     quiet(event);
     play();
