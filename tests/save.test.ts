@@ -83,6 +83,33 @@ test("writes an open Windows note as the preview shows it, in every window", asy
   expect(readContent(file)).toBe(before);
 });
 
+test("saves the previewed text that Obsidian wrote itself in the meantime", async () => {
+  const { saver, create, open, writeNote, readContent } = fixture();
+  const file = create("note.md", "Before");
+  open(file, "Before and typed");
+  const plan = await planned(saver, file.path);
+  expect(plan.before).toBe("Before and typed");
+  writeNote(file, "Before and typed");
+  expect(await saver.save(plan)).toMatchObject({ ok: true });
+  expect(readContent(file)).toBe("Before and typed" + plan.addition);
+});
+
+test("records where a note is that was renamed while it was written", async () => {
+  const { saver, create, rename, readContent, read } = fixture();
+  const file = create("note.md", "Before");
+  const plan = await planned(saver, file.path);
+  const text = read.getMockImplementation();
+  // The third read checks what was written.
+  read.mockImplementationOnce(async (note) => (await text?.(note)) ?? "");
+  read.mockImplementationOnce(async (note) => {
+    rename("note.md", "moved.md");
+    return (await text?.(note)) ?? "";
+  });
+  expect(await saver.save(plan)).toEqual({ ok: true, value: "moved.md" });
+  expect(await saver.undo()).toMatchObject({ ok: true });
+  expect(readContent(file)).toBe("Before");
+});
+
 test("refuses when an editor is opened or changed in the last moment", async () => {
   const { saver, create, open, readContent, state } = fixture();
   const file = create("note.md", "Before");

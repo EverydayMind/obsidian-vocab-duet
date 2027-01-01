@@ -180,6 +180,19 @@ test("names a source note by where it is now, and refuses one that is gone", asy
   expect(text.generateText).toHaveBeenCalledOnce();
 });
 
+test("cancels a request when its source note moves", async () => {
+  const { ai, connection, text, create } = await fixture();
+  const source = asFile(create("note.md", ""));
+  const other = asFile(create("other.md", ""));
+  text.generateText.mockReturnValue(new Promise(() => {}));
+  const pending = ai.generate(connection, input, [source]);
+  const signal = text.generateText.mock.calls[0]?.[1];
+  ai.moved(other);
+  expect(signal?.aborted).toBe(false);
+  ai.moved(source);
+  expect(await pending).toMatchObject({ code: "CANCELLED" });
+});
+
 test("keeps the description that was shown, even if the provider changes its object", async () => {
   const shown = { ...info };
   const text = provider();

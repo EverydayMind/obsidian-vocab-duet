@@ -108,6 +108,7 @@ export default class VocabDuetPlugin extends Plugin {
     );
     this.registerEvent(
       vault.on("rename", (file, oldPath) => {
+        ai.moved(file);
         saver.renamed(oldPath, file.path);
         controller.renamed(oldPath, file.path);
         controller.setCurrent(currentNote(app));
@@ -118,6 +119,7 @@ export default class VocabDuetPlugin extends Plugin {
     );
     this.registerEvent(
       vault.on("delete", (file) => {
+        ai.moved(file);
         void library.moved(file.path).catch(() => new Notice(t("findFailed")));
       }),
     );

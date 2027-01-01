@@ -149,7 +149,7 @@ export class Saver {
     before: string,
     after: string,
     diskBefore = before,
-  ): Promise<string> {
+  ): Promise<void> {
     const { vault } = this.app;
     const check = () => {
       if (
@@ -162,7 +162,7 @@ export class Saver {
     };
     const disk = await vault.read(file);
     check();
-    if (disk !== diskBefore) throw new Conflict();
+    if (disk !== before && disk !== diskBefore) throw new Conflict();
     // The preview showed text that Obsidian has not written yet.
     if (disk !== before) await this.editors(file)[0]?.save();
     await vault.process(file, (text) => {
@@ -170,10 +170,12 @@ export class Saver {
       if (text !== before) throw new Conflict();
       return after;
     });
-    const written = await vault.read(file);
-    if (written !== after || file.path !== path)
+    await this.verify(file, after);
+  }
+
+  private async verify(file: TFile, text: string): Promise<void> {
+    if ((await this.app.vault.read(file)) !== text)
       throw new Error("Write verification failed");
-    return written;
   }
 
   private async folders(path: string): Promise<void> {
@@ -205,32 +207,26 @@ export class Saver {
   async save(plan: SavePlan): Promise<Outcome<string>> {
     if (this.busy) return failure("saveBusy");
     this.busy = true;
-    const { path, before, diskBefore, addition, file } = plan;
+    const { path, before, diskBefore, addition } = plan;
+    const after = (before ?? "") + addition;
+    let { file } = plan;
     try {
-      let written: string;
       if (file && before !== null) {
-        written = await this.change(
-          file,
-          path,
-          before,
-          before + addition,
-          diskBefore ?? before,
-        );
+        await this.change(file, path, before, after, diskBefore ?? before);
       } else {
         const valid = this.newPath(path);
         if (!valid.ok) return valid;
         await this.folders(path);
         if (this.collides(path)) return failure("collision");
-        const created = await this.app.vault.create(path, addition);
-        written = await this.app.vault.read(created);
-        if (written !== addition || created.path !== path)
-          throw new Error("Write verification failed");
+        file = await this.app.vault.create(path, after);
+        await this.verify(file, after);
       }
+      // The note can have been renamed while it was written.
       this.app.saveLocalStorage(
         storageKey,
-        recordSave(path, before, written, Date.now()),
+        recordSave(file.path, before, after, Date.now()),
       );
-      return success(path);
+      return success(file.path);
     } catch (error) {
       return error instanceof Conflict
         ? failure("changed")

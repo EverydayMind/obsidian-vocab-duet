@@ -1,4 +1,4 @@
-import type { App, TFile } from "obsidian";
+import type { App, TAbstractFile, TFile } from "obsidian";
 import {
   TEXT_GENERATION_LIMITS,
   type TextGenerationDescription,
@@ -68,6 +68,7 @@ export function sourceFiles(
 let sequence = 0;
 export class Ai {
   private active?: AbortController;
+  private sources: readonly TFile[] = [];
 
   constructor(
     private app: App,
@@ -97,6 +98,11 @@ export class Ai {
 
   cancel(): void {
     this.active?.abort();
+  }
+
+  /** The person may be looking at a path that is now another note's. */
+  moved(file: TAbstractFile): void {
+    if (this.sources.some((source) => source === file)) this.cancel();
   }
 
   async generate(
@@ -146,6 +152,7 @@ export class Ai {
     }
     const controller = new AbortController();
     this.active = controller;
+    this.sources = files;
     const cancelled = new Promise<TextGenerationResult>((resolve) => {
       controller.signal.addEventListener(
         "abort",
@@ -176,6 +183,7 @@ export class Ai {
       return failure("FAILED");
     } finally {
       this.active = undefined;
+      this.sources = [];
     }
   }
 }

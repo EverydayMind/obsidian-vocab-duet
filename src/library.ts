@@ -87,7 +87,9 @@ export class Library {
       );
       if (blocks.length) matches.push({ file, blocks });
     }
-    return matches;
+    return matches.filter(
+      ({ file }) => vault.getFileByPath(file.path) === file,
+    );
   }
 
   async remember(path: string): Promise<void> {

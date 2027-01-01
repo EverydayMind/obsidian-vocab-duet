@@ -1,4 +1,5 @@
 import {
+  getLinkpath,
   MarkdownView,
   type App,
   type Editor,
@@ -42,6 +43,23 @@ export function markdownLeaf(
   return match;
 }
 
+const embed = ".internal-embed";
+
+/** Text of an embedded note belongs to that note, not to the one around it. */
+function sourceOf(
+  app: App,
+  element: Element | null | undefined,
+  host: TFile | null,
+): TFile | null {
+  const inside = element?.closest(embed);
+  if (!inside) return host;
+  const around = sourceOf(app, inside.parentElement, host);
+  const path = getLinkpath(inside.getAttribute("src") ?? "");
+  return around && path
+    ? app.metadataCache.getFirstLinkpathDest(path, around.path)
+    : around;
+}
+
 const overlay = ".prompt, .menu, .modal";
 
 export class SelectedWords {
@@ -76,8 +94,14 @@ export class SelectedWords {
           .querySelectorAll("rt, rp, button")
           .forEach((element) => element.remove());
         const text = fragment.textContent ?? "";
-        if (cleanQuery(text).ok && !origin.closest("rt, rp, button")) {
-          this.recent.set(doc, { text, file: view.file });
+        const file = sourceOf(this.app, origin, view.file);
+        if (
+          file &&
+          cleanQuery(text).ok &&
+          !fragment.querySelector(embed) &&
+          !origin.closest("rt, rp, button")
+        ) {
+          this.recent.set(doc, { text, file });
           return;
         }
       }

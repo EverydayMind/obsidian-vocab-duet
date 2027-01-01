@@ -39,6 +39,7 @@ await suite(
     files: {
       "Vocabulary/English/fee.md": "My note.\n",
       "secret/notes.md": "We charge.\n",
+      "host.md": "They charge too.\n\n![[secret/notes]]\n",
     },
     pluginData: { [ID]: { reply: CHARGE, privateFolders: ["secret"] } },
   },
@@ -147,6 +148,33 @@ await suite(
           .textContent.includes("I am sorry, I can only chat."),
       );
       await set(app, { reply: CHARGE });
+    },
+
+    "a word in an embedded note belongs to that note": async (app) => {
+      await app.open("host.md", {
+        mode: "preview",
+        wait: ".markdown-embed-content p",
+      });
+      const use = async (selector) => {
+        await app.run((selector) => {
+          const text = window.e2e.leaf().querySelector(selector).firstChild;
+          const at = text.data.indexOf("charge");
+          getSelection().setBaseAndExtent(text, at, text, at + 6);
+          window.app.commands.executeCommandById(
+            "vocab-duet:use-selected-word",
+          );
+        }, selector);
+        await button(app, "Make dialogues");
+      };
+      await use(".markdown-embed-content p");
+      await app.until(() =>
+        /may not be sent/.test(
+          document.querySelector(".vocab-duet-request").textContent,
+        ),
+      );
+      equal(await app.run(() => !!document.querySelector(".modal")), false);
+      await use(".markdown-preview-section > .el-p > p");
+      await modal(app, "Do not send");
     },
 
     "a word from a note that may not be sent is not sent": async (app) => {

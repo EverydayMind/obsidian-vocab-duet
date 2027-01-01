@@ -106,6 +106,20 @@ test("skips a note that is deleted during the search", async () => {
   ).toEqual([kept.path]);
 });
 
+test("leaves out a note that is deleted after it was read", async () => {
+  const vault = fakeVault();
+  const gone = vault.create("Vocabulary/a.md", block);
+  const kept = vault.create("Vocabulary/b.md", block);
+  const library = new Library(vault.app, readSettings({}), vi.fn());
+  vault.read.mockResolvedValueOnce(block).mockImplementationOnce(async () => {
+    vault.remove(gone.path);
+    return block;
+  });
+  expect(
+    (await library.find("en", "charge")).map(({ file }) => file.path),
+  ).toEqual([kept.path]);
+});
+
 test("does not read a note of the whole vault that has no callout", async () => {
   const vault = fakeVault();
   const fresh = vault.create("fresh.md", block);

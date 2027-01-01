@@ -173,9 +173,12 @@ export class Controller {
 
   renamed(oldPath: string, newPath: string): void {
     const moved = (path: string) => movedPath(path, oldPath, newPath);
+    const { path } = this;
     this.otherPath = moved(this.otherPath);
     this.savedPath &&= moved(this.savedPath);
     this.createdPath &&= moved(this.createdPath);
+    if (this.path === path) this.notify();
+    else void this.refreshPlan();
   }
 
   async refreshConnection(): Promise<void> {
@@ -319,9 +322,11 @@ export class Controller {
         input.files,
       );
       if (this.disposed) return;
-      if (revision !== this.revision)
-        this.requestMessage = t("CONNECTION_CHANGED");
-      else if (!result.ok) {
+      if (revision !== this.revision) {
+        // An answer that was pasted in the meantime has its own message.
+        if (!this.draft && this.raw === undefined)
+          this.requestMessage = t("CONNECTION_CHANGED");
+      } else if (!result.ok) {
         this.requestMessage = result.message || t(result.code);
         if (
           result.code === "CONNECTION_CHANGED" ||
@@ -476,24 +481,26 @@ export class Controller {
     const plan = this.plan;
     if (!plan || this.saving) return;
     const revision = this.revision;
-    const destination = this.saveRevision;
+    const { target, newPath } = this;
     this.saving = true;
     this.saveMessage = undefined;
     this.notify();
     try {
       const result = await this.saver.save(plan);
       if (result.ok) {
-        await this.library.remember(result.value).catch(() => undefined);
-        if (revision !== this.revision) return;
-        this.savedPath = result.value;
-        if (!plan.file) {
-          this.createdPath = result.value;
-          if (destination === this.saveRevision) {
-            this.target = "other";
-            this.otherPath = result.value;
+        // First the paths: a rename from now on has to find them.
+        if (revision === this.revision) {
+          this.savedPath = result.value;
+          if (!plan.file) {
+            this.createdPath = result.value;
+            if (this.target === target && this.newPath === newPath) {
+              this.target = "other";
+              this.otherPath = result.value;
+            }
           }
         }
-        await this.find();
+        await this.library.remember(result.value).catch(() => undefined);
+        if (revision === this.revision) await this.find();
       } else if (revision === this.revision) {
         this.saveMessage = result.problem;
         if (result.problem === "changed" || result.problem === "collision")

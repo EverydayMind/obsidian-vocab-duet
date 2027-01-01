@@ -232,6 +232,7 @@ test("an answer that is pasted while a request runs is not replaced by it", asyn
   });
   await pending;
   expect(controller.draft).toBe(draft);
+  expect(controller.requestMessage).toBe("");
 });
 
 test("follows a renamed note and keeps a destination that was chosen during the save", async () => {
@@ -246,6 +247,36 @@ test("follows a renamed note and keeps a destination that was chosen during the 
   expect([controller.target, controller.path]).toEqual(["other", "chosen.md"]);
   controller.renamed("Vocabulary", "Words");
   expect(controller.savedPath).toBe("Words/English/charge.md");
+});
+
+test("a new note stays the destination after rows are chosen during its save", async () => {
+  const { controller } = fixture();
+  controller.setWord("charge");
+  await controller.find();
+  controller.pasted = reply("charge", dialogue.question);
+  await controller.checkAnswer();
+  const saving = controller.save();
+  await controller.selectRow(0, false);
+  await saving;
+  expect([controller.target, controller.path]).toEqual([
+    "other",
+    "Vocabulary/English/charge.md",
+  ]);
+});
+
+test("makes the plan again when its note is renamed", async () => {
+  const { controller, create, rename } = fixture();
+  create("words.md", "Before");
+  controller.setWord("charge");
+  await controller.find();
+  controller.pasted = reply("charge", dialogue.question);
+  await controller.checkAnswer();
+  await controller.selectTarget("other", "words.md");
+  rename("words.md", "moved.md");
+  controller.renamed("words.md", "moved.md");
+  await vi.waitFor(() => expect(controller.plan?.path).toBe("moved.md"));
+  await controller.save();
+  expect(controller.savedPath).toBe("moved.md");
 });
 
 test("a failed search offers nothing that was found before", async () => {
