@@ -141,7 +141,7 @@ export class ModelPicker extends FuzzySuggestModal<Choice> {
             matches.some(
               ({ item }) =>
                 !editableAddress(connection.kind) ||
-                item.connection === connection.id,
+                (item.connection === connection.id && item.id === id),
             ))
         )
           return [];

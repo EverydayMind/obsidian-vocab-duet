@@ -264,8 +264,9 @@ export class SettingsTab extends PluginSettingTab {
   private folder(row: Setting, language: LearnedLanguage): void {
     row
       .setDesc(t("folderInfo"))
-      .addText((input) =>
-        input.setValue(language.folder).onChange(async (value) => {
+      .addText((input) => {
+        let before = language.folder;
+        input.setValue(before).onChange(async (value) => {
           const text = value.replaceAll("\\", "/");
           const valid =
             path(text) &&
@@ -280,11 +281,17 @@ export class SettingsTab extends PluginSettingTab {
                   ),
               );
           row.setDesc(t(valid ? "folderInfo" : "badFolder"));
-          if (!valid) return;
-          language.folder = folderPath(text);
+          // Not the part that was typed before the name went wrong.
+          language.folder = valid ? folderPath(text) : before;
           await this.persist();
-        }),
-      )
+        });
+        input.inputEl.addEventListener("focus", () => {
+          before = language.folder;
+        });
+        input.inputEl.addEventListener("blur", () => {
+          input.setValue(language.folder);
+        });
+      })
       .addButton((button) =>
         button
           .setButtonText(t("remove"))

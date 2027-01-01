@@ -281,9 +281,9 @@ export class Controller {
     );
   }
 
-  /** A usage without a meaning would leave the new dialogues without one. */
+  /** New dialogues would take over what a hand-typed usage leaves out. */
   get sendable(): UsageGroup[] {
-    return this.known.filter(({ usage }) => usage.pos || usage.meaning);
+    return this.known.filter(({ usage }) => usage.pos && usage.meaning);
   }
 
   get includeKnown(): boolean {

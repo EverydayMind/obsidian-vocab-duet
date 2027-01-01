@@ -135,7 +135,11 @@ export default class VocabDuetPlugin extends Plugin {
       if (this.disposed || !data) return;
       const { connections, notes } = settings;
       Object.assign(settings, readSettings(data));
-      settings.notes = [...new Set([...notes, ...settings.notes])];
+      const own = notes.filter(
+        (path) => !settings.notes.includes(path) && vault.getFileByPath(path),
+      );
+      settings.notes = [...settings.notes, ...own];
+      if (own.length) void persist();
       for (const { id } of connections) ai.update(id);
       windows.update();
       controller.settingsChanged();

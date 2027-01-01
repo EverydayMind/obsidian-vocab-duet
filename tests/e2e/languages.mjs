@@ -80,6 +80,19 @@ await suite(
           input.value = "Study/French";
           input.dispatchEvent(new Event("input", { bubbles: true }));
         });
+        await settings.press(".setting-item input", 1);
+        await settings.key("a", { mods: ["Ctrl"] });
+        await settings.type("Words #2");
+        await settings.until(() =>
+          document.body.textContent.includes("A folder cannot have this name."),
+        );
+        await settings.key("Tab");
+        equal(
+          await settings.run(
+            () => document.querySelectorAll(".setting-item input")[1].value,
+          ),
+          "Study/French",
+        );
         await app.closeSettings();
         equal(await languages(app), ["ja", "fr"]);
         await app.run((selector) => {
