@@ -26,7 +26,11 @@ export default class VocabDuetPlugin extends Plugin {
     const settings = readSettings(await this.loadData());
     let settingsWrite = Promise.resolve();
     const persist = () => {
-      const snapshot = { ...settings, notes: [...settings.notes] };
+      const snapshot = {
+        ...settings,
+        notes: [...settings.notes],
+        languages: settings.languages.map((language) => ({ ...language })),
+      };
       settingsWrite = settingsWrite
         .then(() => this.saveData(snapshot))
         .catch(() => {
@@ -100,6 +104,7 @@ export default class VocabDuetPlugin extends Plugin {
         this,
         settings,
         async () => {
+          controller.settingsChanged();
           await persist();
           await controller.refreshConnection();
         },
@@ -110,11 +115,11 @@ export default class VocabDuetPlugin extends Plugin {
       vault.on("rename", (file, oldPath) => {
         ai.moved(file);
         saver.renamed(oldPath, file.path);
-        controller.renamed(oldPath, file.path);
-        controller.setCurrent(currentNote(app));
         void library
           .renamed(file, oldPath)
           .catch(() => new Notice(t("findFailed")));
+        controller.renamed(oldPath, file.path);
+        controller.setCurrent(currentNote(app));
       }),
     );
     this.registerEvent(

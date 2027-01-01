@@ -340,6 +340,17 @@ export async function start({
 
   Object.assign(app, await attach((t) => t.url.includes("index.html")));
   app.popout = () => attach((t) => t.url === "about:blank");
+  /** The settings of a plugin. Newer versions show them in their own window. */
+  app.settings = async (id = plugins[0]) => {
+    const own = await app.run((id) => {
+      const { setting } = window.app;
+      setting.open();
+      setting.openTabById(id);
+      return setting.activeTab.containerEl.ownerDocument !== document;
+    }, id);
+    return own ? app.popout() : app;
+  };
+  app.closeSettings = () => app.run(() => window.app.setting.close());
   app.stop = async () => {
     app.close?.();
     const exited = new Promise((resolve) => child.once("exit", resolve));

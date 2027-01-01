@@ -7,6 +7,8 @@ import {
 import { queryKey } from "./core/languages";
 import { align } from "./core/markup";
 import {
+  calloutLanguage,
+  entryMarker,
   readEntries,
   readNote,
   type Entry,
@@ -24,8 +26,7 @@ import {
   type Spoken,
 } from "./speech";
 
-const selector =
-  '.callout[data-callout="vocab-en-v1"], .callout[data-callout="vocab-ja-v1"]';
+const selector = '.callout[data-callout^="vocab-" i]';
 const nested = "ul, ol, button, rt, rp";
 
 function ownText(node: Node): string {
@@ -82,9 +83,8 @@ function rubies(element: HTMLElement, restore: (() => void)[]): void {
 }
 
 function blockLines(block: SavedBlock, path: string): Spoken[] {
-  if (!block.usage) return [];
   return [
-    spokenHeadword(block.usage, block.language, path),
+    ...(block.usage ? [spokenHeadword(block.usage, block.language, path)] : []),
     ...block.dialogues.flatMap(({ dialogue }) =>
       spokenDialogue(dialogue, block.language, path),
     ),
@@ -147,13 +147,34 @@ export class NoteView {
     ctx: MarkdownPostProcessorContext,
     blocks: SavedBlock[],
   ): void {
-    const language = callout.dataset.callout === "vocab-ja-v1" ? "ja" : "en";
+    const name = callout.dataset.callout ?? "";
+    const language = calloutLanguage(name);
+    if (!language) return;
     const items = [
       ...callout.querySelectorAll<HTMLElement>(".callout-content li"),
     ].filter((item) => item.closest(".callout") === callout);
     const entries = items.map(entry);
-    const { usage, dialogues } = readEntries(entries);
-    if (!usage) return;
+    const title = callout.querySelector<HTMLElement>(
+      ":scope > .callout-title .callout-title-inner",
+    );
+    const renderedTitle = title?.textContent?.trim() ?? "";
+    const key = queryKey(renderedTitle);
+    const position = ctx.getSectionInfo(callout)?.lineStart;
+    const matching = blocks.filter(
+      (block) => block.language === language && queryKey(block.query) === key,
+    );
+    const block =
+      matching.find(
+        (block) =>
+          position !== undefined &&
+          block.firstLine <= position &&
+          position <= block.lastLine,
+      ) ?? matching[0];
+    const titleText =
+      block?.query ??
+      (key === queryKey(name.replace(/-/g, " ")) ? "" : renderedTitle);
+    const { usage, dialogues } = readEntries(entries, titleText);
+    if (!usage && !dialogues.length) return;
     const child = new RenderedNote(callout);
     this.rendered.set(callout, child);
     child.restore.push(() => this.rendered.delete(callout));
@@ -183,68 +204,74 @@ export class NoteView {
       line: Spoken,
       kind: "headword" | "line",
     ) => {
-      element.dataset.vocabLine = line.key;
-      child.restore.push(() => {
-        delete element.dataset.vocabLine;
-        element.classList.remove("vocab-duet-playing");
-      });
       rubies(element, child.restore);
-      button(element, kind, [line]);
+      let text = element.querySelector<HTMLElement>(":scope > p");
+      if (!text) {
+        text = element.ownerDocument.createElement("span");
+        const nodes = [];
+        for (const node of element.childNodes) {
+          if (
+            node.nodeType === Node.ELEMENT_NODE &&
+            (node as Element).matches("ul, ol")
+          )
+            break;
+          nodes.push(node);
+        }
+        element.prepend(text);
+        text.append(...nodes);
+        const wrapper = text;
+        child.restore.push(() => wrapper.replaceWith(...wrapper.childNodes));
+      }
+      text.dataset.vocabLine = line.key;
+      const row = text;
+      child.restore.push(() => {
+        delete row.dataset.vocabLine;
+        row.classList.remove("vocab-duet-playing");
+      });
+      button(text, kind, [line]);
     };
-    const title = callout.querySelector<HTMLElement>(".callout-title-inner");
-    if (title) {
-      const position = ctx.getSectionInfo(callout)?.lineStart;
-      const key = queryKey(title.textContent ?? "");
-      const matching = blocks.filter(
-        (block) => block.language === language && queryKey(block.query) === key,
+    if (title && titleText && usage) {
+      button(
+        title,
+        "word",
+        block
+          ? wordLines(blocks, language, block.query, sourcePath)
+          : [
+              spokenHeadword(usage, language, sourcePath),
+              ...dialogues.flatMap(({ dialogue }) =>
+                spokenDialogue(dialogue, language, sourcePath),
+              ),
+            ],
       );
-      const block =
-        matching.find(
-          (block) =>
-            position !== undefined &&
-            block.firstLine <= position &&
-            position <= block.lastLine,
-        ) ??
-        matching.find(
-          (block) =>
-            block.usage?.word === usage.word &&
-            block.usage.meaning === usage.meaning &&
-            block.dialogues[0]?.dialogue.question ===
-              dialogues[0]?.dialogue.question,
-        ) ??
-        matching[0];
-      if (block)
-        button(
-          title,
-          "word",
-          wordLines(blocks, language, block.query, sourcePath),
-        );
     }
     const headword =
-      items[entries.findIndex(({ text }) => text.startsWith("표제어 · "))];
-    if (headword)
+      items[entries.findIndex(({ text }) => entryMarker(text).kind === "word")];
+    if (headword && usage)
       bind(headword, spokenHeadword(usage, language, sourcePath), "headword");
     for (const [index, { text }] of entries.entries()) {
       const item = items[index];
-      if (item && /^(질문 뜻|대답 뜻) · /u.test(text))
-        child.restore.push(translation(item));
-      if (item && text.startsWith("발음 · ")) {
+      if (item && entryMarker(text).kind === "reading") {
         item.classList.add("vocab-duet-reading");
         child.restore.push(() => item.classList.remove("vocab-duet-reading"));
       }
     }
-    for (const { dialogue, question, answer } of dialogues) {
+    for (const {
+      dialogue,
+      question,
+      answer,
+      situation,
+      questionTranslation,
+      answerTranslation,
+    } of dialogues) {
       const lines = spokenDialogue(dialogue, language, sourcePath);
       const [q, a] = lines;
       const questionEl = items[question];
       const answerEl = items[answer];
-      const prior = entries.slice(0, question);
-      const reverseIndex = prior
-        .reverse()
-        .findIndex(({ text }) => text.startsWith("상황 · "));
-      const situationIndex =
-        reverseIndex < 0 ? -1 : question - 1 - reverseIndex;
-      const situationEl = items[situationIndex];
+      for (const index of [questionTranslation, answerTranslation]) {
+        const item = items[index];
+        if (item) child.restore.push(translation(item));
+      }
+      const situationEl = items[situation];
       if (situationEl)
         button(
           situationEl.querySelector<HTMLElement>(":scope > p") ?? situationEl,
@@ -272,7 +299,11 @@ export class NoteView {
       const lines =
         block &&
         (kind === "word"
-          ? wordLines(blocks, block.language, block.query, path)
+          ? block.query
+            ? wordLines(blocks, block.language, block.query, path)
+            : block.usage
+              ? blockLines(block, path)
+              : []
           : dialogue &&
             spokenDialogue(dialogue.dialogue, block.language, path));
       if (lines?.length) {

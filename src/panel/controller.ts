@@ -1,7 +1,7 @@
 import type { TFile } from "obsidian";
 import type { DraftRow } from "../core/compare";
 import { compareDraft, groupUsages } from "../core/compare";
-import { cleanQuery, detect, hasHangul } from "../core/languages";
+import { cleanQuery, detect, scriptCheck } from "../core/languages";
 import { parseMarkup } from "../core/markup";
 import { formatGroups } from "../core/note-format";
 import { buildRequest, requestAsText } from "../core/prompt";
@@ -13,21 +13,22 @@ import { t, type Message } from "../i18n";
 import type { Library, Match } from "../library";
 import { movedPath, type SavePlan, type Saver } from "../save";
 import type { SelectedWord } from "../selected-word";
-import type { Settings } from "../settings";
+import { translationLanguage, type Settings } from "../settings";
 
 export type Target = "new" | "current" | "other";
 type FindState = "idle" | "loading" | "ready" | "failed";
 export const editFields = [
   "situation",
   "question",
-  "questionKo",
+  "questionTranslation",
   "answer",
-  "answerKo",
+  "answerTranslation",
 ] as const;
 export type EditFields = Pick<Dialogue, (typeof editFields)[number]>;
 
 interface DraftState {
   value: Draft;
+  translation: string;
   asked: number;
   rows: DraftRow[];
 }
@@ -35,6 +36,7 @@ interface DraftState {
 interface RequestInput {
   query: string;
   language: LanguageCode;
+  translation: string;
   known: UsageGroup[];
   request: ReturnType<typeof buildRequest>;
   files: TFile[];
@@ -68,6 +70,7 @@ export class Controller {
   savedPath?: string;
   saving = false;
 
+  private editedPath = false;
   private createdPath?: string;
   private selection?: TFile;
   private revision = 0;
@@ -116,6 +119,7 @@ export class Controller {
     this.findRevision++;
     this.saveRevision++;
     this.query = "";
+    this.editedPath = false;
     this.matches = [];
     this.findState = "idle";
     this.queryProblem = undefined;
@@ -138,7 +142,13 @@ export class Controller {
     this.reset();
     this.word = word;
     this.selection = undefined;
-    if (!this.languagePicked) this.language = detect(word, this.language);
+    if (!this.languagePicked)
+      this.language = detect(
+        word,
+        this.language,
+        this.languages,
+        translationLanguage(this.settings),
+      );
     this.notify();
   }
 
@@ -149,12 +159,46 @@ export class Controller {
   }
 
   async setLanguage(language: LanguageCode): Promise<void> {
+    if (!this.languages.includes(language)) return;
+    this.changeLanguage(language);
+    await this.persist();
+  }
+
+  private changeLanguage(language: LanguageCode): void {
     this.languagePicked = true;
     this.language = language;
     this.settings.language = language;
     this.reset();
     this.notify();
-    await this.persist();
+  }
+
+  get languages(): string[] {
+    return this.settings.languages.map(({ code }) => code);
+  }
+
+  private defaultPath(): string {
+    const folder = this.settings.languages.find(
+      ({ code }) => code === this.language,
+    )?.folder;
+    return [folder, noteName(this.query) + ".md"].filter(Boolean).join("/");
+  }
+
+  settingsChanged(): void {
+    if (!this.languages.includes(this.language)) {
+      this.changeLanguage(this.languages[0]!);
+      return;
+    }
+    if (!this.languages.includes(this.settings.language))
+      this.settings.language = this.language;
+    const path = this.defaultPath();
+    if (this.query && !this.editedPath && this.newPath !== path) {
+      this.newPath = path;
+      if (this.target === "new") {
+        void this.refreshPlan();
+        return;
+      }
+    }
+    this.notify();
   }
 
   async setSize(size: Settings["size"]): Promise<void> {
@@ -175,6 +219,7 @@ export class Controller {
     const moved = (path: string) => movedPath(path, oldPath, newPath);
     const { path } = this;
     this.otherPath = moved(this.otherPath);
+    if (this.query && !this.editedPath) this.newPath = this.defaultPath();
     this.savedPath &&= moved(this.savedPath);
     this.createdPath &&= moved(this.createdPath);
     if (this.path === path) this.notify();
@@ -204,7 +249,10 @@ export class Controller {
     this.query = query;
     this.word = query;
     this.queryProblem = undefined;
-    this.settings.language = language;
+    if (this.settings.language !== language) {
+      this.settings.language = language;
+      void this.persist();
+    }
     this.findState = "loading";
     this.notify();
     try {
@@ -213,13 +261,7 @@ export class Controller {
       this.matches = matches;
       this.findState = "ready";
       if (!same) {
-        this.newPath = [
-          this.settings.folder,
-          t(language),
-          noteName(query) + ".md",
-        ]
-          .filter(Boolean)
-          .join("/");
+        if (!this.editedPath) this.newPath = this.defaultPath();
         this.otherPath = matches[0]?.file.path ?? "";
         this.target = this.otherPath ? "other" : "new";
       }
@@ -266,6 +308,7 @@ export class Controller {
   private input(): RequestInput | undefined {
     if (!this.query || this.findState === "loading") return;
     const { query, language } = this;
+    const translation = translationLanguage(this.settings);
     const known = this.includeKnown ? this.known : [];
     const files = sourceFiles(
       this.selection,
@@ -274,9 +317,16 @@ export class Controller {
     return {
       query,
       language,
+      translation,
       known,
       files,
-      request: buildRequest({ query, language, known, size: this.size }),
+      request: buildRequest({
+        query,
+        language,
+        translation,
+        known,
+        size: this.size,
+      }),
     };
   }
 
@@ -368,6 +418,7 @@ export class Controller {
     value.truncated ||= cutOff;
     this.draft = {
       value,
+      translation: input.translation,
       asked: input.request.asked,
       rows: compareDraft(value, this.known),
     };
@@ -393,6 +444,7 @@ export class Controller {
     const row = editing && draft?.rows[editing.index];
     const item = row && draft?.value.groups[row.group]?.dialogues[row.dialogue];
     if (!editing || !draft || !row || !item) return;
+    const check = scriptCheck(this.language, draft.translation);
     for (const field of editFields) {
       const value = editing.fields[field].trim();
       const parsed = parseMarkup(value);
@@ -402,8 +454,10 @@ export class Controller {
           ? "editMarkup"
           : !parsed.some(({ text }) => text.trim())
             ? "editEmpty"
-            : (field === "question" || field === "answer") && hasHangul(value)
-              ? "editKorean"
+            : !(field === "question" || field === "answer"
+                  ? check.learned(value)
+                  : field === "situation" || check.translation(value))
+              ? "editScript"
               : undefined;
       if (editing.problem) {
         this.notify();
@@ -433,6 +487,7 @@ export class Controller {
   }
 
   async setNewPath(path: string): Promise<void> {
+    this.editedPath = true;
     this.newPath = path;
     this.saveMessage = undefined;
     await this.refreshPlan();

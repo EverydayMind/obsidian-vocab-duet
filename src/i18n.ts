@@ -1,4 +1,5 @@
 import { getLanguage } from "obsidian";
+import { languageTag } from "./core/languages";
 
 const en = {
   open: "Open panel",
@@ -11,8 +12,6 @@ const en = {
   undoSave: "Undo save",
   word: "Word",
   language: "Language",
-  en: "English",
-  ja: "Japanese",
   find: "Find",
   empty: "Enter a word or phrase.",
   lines: "Enter a word or phrase on one line.",
@@ -51,12 +50,12 @@ const en = {
   confirmEdit: "Confirm edit",
   situation: "Situation",
   question: "Question",
-  questionKo: "Question translation",
+  questionTranslation: "Question translation",
   answer: "Answer",
-  answerKo: "Answer translation",
+  answerTranslation: "Answer translation",
   editEmpty: "Fill in all five fields.",
   editMarkup: "One of the fields has invalid markup.",
-  editKorean: "Use Korean only in the situation and translations.",
+  editScript: "Check the languages used in the dialogue and translations.",
   replyEmpty: "The answer is empty.",
   "not-json": "The answer is not readable JSON.",
   "no-dialogues": "The answer contains no usable dialogues.",
@@ -93,7 +92,12 @@ const en = {
   frontmatter: "The note ends inside open frontmatter.",
   "html-comment": "The note ends inside an open HTML comment.",
   math: "The note ends inside an open math block.",
-  folder: "Folder",
+  addLanguage: "Add language",
+  removeLanguage: "Remove",
+  chooseLanguage: "Search by language name or enter a tag",
+  translationLanguage: "Translation language",
+  obsidianLanguage: "Same as Obsidian",
+  chooseSpeech: "Choose a speech plugin in settings.",
   folderInfo:
     "New notes go here, and saved dialogues are looked for in its notes.",
   aiPlugin: "AI plugin",
@@ -104,7 +108,7 @@ const en = {
   unavailable: "Unavailable",
   scan: "Look through all notes again",
   scanInfo:
-    "Finds saved dialogues outside that folder, such as in notes that came from another device.",
+    "Finds saved dialogues outside the configured folders, such as in notes that came from another device.",
   scanning: "Looking through the vault…",
   scanned: "Finished looking through the vault.",
   settingsFailed: "Could not save the plugin settings.",
@@ -143,8 +147,6 @@ const ko: Record<keyof typeof en, string> = {
   undoSave: "저장 취소",
   word: "단어",
   language: "언어",
-  en: "영어",
-  ja: "일본어",
   find: "찾기",
   empty: "단어나 구를 입력하세요.",
   lines: "단어나 구를 한 줄에 입력하세요.",
@@ -183,12 +185,12 @@ const ko: Record<keyof typeof en, string> = {
   confirmEdit: "편집 확인",
   situation: "상황",
   question: "질문",
-  questionKo: "질문 번역",
+  questionTranslation: "질문 번역",
   answer: "대답",
-  answerKo: "대답 번역",
+  answerTranslation: "대답 번역",
   editEmpty: "다섯 항목을 모두 입력하세요.",
   editMarkup: "올바르지 않은 표기가 있습니다.",
-  editKorean: "한국어는 상황과 번역에만 입력하세요.",
+  editScript: "대화와 번역에 사용한 언어를 확인하세요.",
   replyEmpty: "답변이 비어 있습니다.",
   "not-json": "답변이 읽을 수 있는 JSON 형식이 아닙니다.",
   "no-dialogues": "답변에 사용할 수 있는 대화가 없습니다.",
@@ -222,7 +224,12 @@ const ko: Record<keyof typeof en, string> = {
   frontmatter: "노트가 닫히지 않은 프런트매터로 끝납니다.",
   "html-comment": "노트가 닫히지 않은 HTML 주석으로 끝납니다.",
   math: "노트가 닫히지 않은 수식 블록으로 끝납니다.",
-  folder: "폴더",
+  addLanguage: "언어 추가",
+  removeLanguage: "삭제",
+  chooseLanguage: "언어 이름을 검색하거나 태그를 입력하세요",
+  translationLanguage: "번역 언어",
+  obsidianLanguage: "Obsidian과 같게",
+  chooseSpeech: "설정에서 음성 플러그인을 하나 고르세요.",
   folderInfo:
     "새 노트를 이 폴더에 만들고, 저장된 대화를 이 폴더의 노트에서 찾습니다.",
   aiPlugin: "AI 플러그인",
@@ -263,8 +270,11 @@ const ko: Record<keyof typeof en, string> = {
 
 export const pluginName = "Vocab Duet";
 export type Message = keyof typeof en;
+export function uiLocale(): string {
+  return languageTag(getLanguage()) ?? "en";
+}
 export function isKorean(): boolean {
-  return getLanguage().split("-")[0] === "ko";
+  return uiLocale().split("-")[0] === "ko";
 }
 export function t(key: Message): string {
   return (isKorean() ? ko : en)[key];

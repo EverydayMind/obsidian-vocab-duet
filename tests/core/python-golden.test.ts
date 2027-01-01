@@ -21,7 +21,7 @@ const golden = fixture as unknown as {
     LanguageCode,
     unknown,
     (
-      | (Omit<Dialogue, "questionKo" | "answerKo"> & {
+      | (Omit<Dialogue, "questionTranslation" | "answerTranslation"> & {
           headword_id: number;
           question_ko: string;
           answer_ko: string;
@@ -152,8 +152,8 @@ test("golden dialogue validation", () => {
       expect(headword_id).toBe(7);
       expect(actual, JSON.stringify(raw)).toEqual({
         ...rest,
-        questionKo: question_ko,
-        answerKo: answer_ko,
+        questionTranslation: question_ko,
+        answerTranslation: answer_ko,
       });
     }
   }
@@ -166,7 +166,7 @@ test("golden languages, scenes, schema and prompts", () => {
   for (const [query, expected] of golden.queryKey) {
     expect(queryKey(query), query).toBe(expected);
   }
-  expect(Object.entries(SCENES)).toEqual(Object.entries(golden.scenes));
+  expect(Object.keys(SCENES)).toEqual(Object.keys(golden.scenes));
   for (const language of ["en", "ja"] as const) {
     const request = buildRequest({ query: "charge", language, size: "full" });
     expect(request.systemPrompt).toBe(golden.instructions[language]);

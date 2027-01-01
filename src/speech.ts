@@ -94,10 +94,11 @@ export class Speech {
   }
 
   play(playback: Playback): void {
-    const offer = choose(speechOffers(this.app), this.selected());
+    const offers = speechOffers(this.app);
+    const offer = choose(offers, this.selected());
     if (!offer) {
       this.stop();
-      new Notice(t("noSpeech"));
+      new Notice(t(offers.length > 1 ? "chooseSpeech" : "noSpeech"));
       return;
     }
     const previous = this.active;

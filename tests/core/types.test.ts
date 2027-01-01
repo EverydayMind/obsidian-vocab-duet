@@ -8,7 +8,7 @@ import type {
 } from "../../src/core/types";
 
 test("core types expose the vocabulary and speaker fields", () => {
-  expectTypeOf<LanguageCode>().toEqualTypeOf<"en" | "ja">();
+  expectTypeOf<LanguageCode>().toEqualTypeOf<string>();
   expectTypeOf<Speaker>().toEqualTypeOf<"female" | "male" | "any">();
   expectTypeOf<UsageGroup>().toEqualTypeOf<{
     usage: Usage;

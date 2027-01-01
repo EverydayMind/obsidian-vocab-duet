@@ -6,7 +6,9 @@ import {
   type TFile,
   type WorkspaceLeaf,
 } from "obsidian";
-import { pluginName, saveLabel, t } from "../i18n";
+import { languageName } from "../core/languages";
+import { sceneIcon } from "../core/scenes";
+import { pluginName, saveLabel, t, uiLocale } from "../i18n";
 import { currentNote } from "../selected-word";
 import type { Speech } from "../speech";
 import {
@@ -103,8 +105,6 @@ export class PanelView extends ItemView {
     const word = labeled(search, t("word")).createEl("input", { type: "text" });
     const problem = search.createDiv({ attr: { role: "status" } });
     const language = labeled(search, t("language")).createEl("select");
-    for (const code of ["en", "ja"] as const)
-      language.createEl("option", { value: code, text: t(code) });
     const find = () => {
       void this.controller.find();
       void this.controller.refreshConnection();
@@ -117,7 +117,7 @@ export class PanelView extends ItemView {
       }
     });
     language.addEventListener("change", () => {
-      void this.controller.setLanguage(language.value === "ja" ? "ja" : "en");
+      void this.controller.setLanguage(language.value);
     });
     action(search, t("find"), find);
     const saved = section("saved");
@@ -153,6 +153,15 @@ export class PanelView extends ItemView {
     const draw = () => {
       const control = this.controller;
       if (word.value !== control.word) word.value = control.word;
+      const codes = control.languages;
+      if (stale(language, codes.join(","))) {
+        language.empty();
+        for (const code of codes)
+          language.createEl("option", {
+            value: code,
+            text: languageName(code, uiLocale()),
+          });
+      }
       language.value = control.language;
       problem.setText(control.queryProblem ? t(control.queryProblem) : "");
       if (stale(saved, control.findState, control.matches, control.language))
@@ -243,7 +252,9 @@ export class PanelView extends ItemView {
           const situations = item.createEl("ul");
           for (const dialogue of dialogues)
             situations.createEl("li", {
-              text: `${dialogue.scene}: ${dialogue.situation}`,
+              text: [sceneIcon(dialogue.scene), dialogue.situation]
+                .filter(Boolean)
+                .join(" "),
             });
         }
       }

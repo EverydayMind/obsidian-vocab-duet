@@ -3,7 +3,7 @@ import type {
   SpeechPronunciation,
   SpeechVoiceHint,
 } from "../../contracts/speech-playback-v1/index";
-import { LANGUAGES } from "./languages";
+import { speechLocale } from "./languages";
 import { align, parseMarkup, type Segment } from "./markup";
 import type { Dialogue, LanguageCode, Usage, UsageGroup } from "./types";
 
@@ -47,7 +47,7 @@ export function lineItem(
   const item: SpeechItem = {
     id,
     text: segments.map((segment) => segment.text).join(""),
-    lang: LANGUAGES[language].locale,
+    lang: speechLocale(language),
     voiceHint: hint,
     pauseAfterMs,
   };
@@ -68,14 +68,15 @@ export function headwordItem(
   const item: SpeechItem = {
     id,
     text,
-    lang: LANGUAGES[language].locale,
+    lang: speechLocale(language),
     kind: "headword",
   };
-  const readings = /^[ぁ-ゖァ-ヺー]+$/u.test(reading)
-    ? pronunciation(align(text, reading))
-    : sayAs
-      ? { sayAs }
-      : undefined;
+  const readings =
+    language.split("-")[0] === "ja" && /^[ぁ-ゖァ-ヺー]+$/u.test(reading)
+      ? pronunciation(align(text, reading))
+      : sayAs
+        ? { sayAs }
+        : undefined;
   if (readings) item.pronunciation = readings;
   return item;
 }

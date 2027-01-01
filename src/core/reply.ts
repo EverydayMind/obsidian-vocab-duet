@@ -1,5 +1,5 @@
 import { groupUsages } from "./compare";
-import { hasHangul } from "./languages";
+import { primary, scriptCheck } from "./languages";
 import { mark, parseMarkup, plain } from "./markup";
 import { isScene } from "./scenes";
 import type {
@@ -62,13 +62,27 @@ function speaker(value: unknown): Speaker {
   return value === "female" || value === "male" ? value : "any";
 }
 
-function checkHeadword(raw: unknown): Usage | null {
+interface ReplyLanguage {
+  code: string;
+  check: ReturnType<typeof scriptCheck>;
+}
+
+function translatedLine(raw: unknown, code: string): string | undefined {
+  return code === "ko"
+    ? korean(raw)
+    : line(raw)?.replace(/\{([^{}|*]+)(?:\|[^{}|*]+)?\}/gu, "$1");
+}
+
+function checkHeadword(
+  raw: unknown,
+  { code, check }: ReplyLanguage,
+): Usage | null {
   const word = foreign(field(raw, "word"));
   const say = foreign(field(raw, "say"));
   const reading = line(field(raw, "reading"));
-  const pos = line(field(raw, "pos_ko"));
-  const meaning = korean(field(raw, "meaning_ko"));
-  const note = korean(field(raw, "note_ko"));
+  const pos = line(field(raw, "pos_" + code));
+  const meaning = translatedLine(field(raw, "meaning_" + code), code);
+  const note = translatedLine(field(raw, "note_" + code), code);
   if (
     word === undefined ||
     say === undefined ||
@@ -82,14 +96,14 @@ function checkHeadword(raw: unknown): Usage | null {
     return null;
   const head = plain(word);
   const spoken = plain(say);
-  if (!head || hasHangul(head)) return null;
+  if (!head || !check.learned(head)) return null;
   return {
     word: head,
     reading: reading === head ? "" : reading,
     pos,
     meaning,
     note,
-    say: spoken === head || hasHangul(spoken) ? "" : spoken,
+    say: spoken === head || !check.learned(spoken) ? "" : spoken,
   };
 }
 
@@ -97,20 +111,21 @@ function checkDialogue(
   raw: unknown,
   usage: Usage,
   query: string,
+  { code, check }: ReplyLanguage,
 ): Dialogue | null {
   const questionRaw = field(raw, "question");
   const answerRaw = field(raw, "answer");
   let question = foreign(field(questionRaw, "text"));
   let answer = foreign(field(answerRaw, "text"));
-  const questionKo = korean(field(questionRaw, "ko"));
-  const answerKo = korean(field(answerRaw, "ko"));
-  const situation = korean(field(raw, "situation_ko"));
+  const questionTranslation = translatedLine(field(questionRaw, code), code);
+  const answerTranslation = translatedLine(field(answerRaw, code), code);
+  const situation = translatedLine(field(raw, "situation_" + code), code);
   const scene = line(field(raw, "scene"));
   if (
     !question ||
     !answer ||
-    !questionKo ||
-    !answerKo ||
+    !questionTranslation ||
+    !answerTranslation ||
     !situation ||
     !scene ||
     !isScene(scene)
@@ -127,11 +142,11 @@ function checkDialogue(
   if (
     !q?.length ||
     !a?.length ||
-    !parseMarkup(questionKo)?.length ||
-    !parseMarkup(answerKo)?.length ||
-    hasHangul(question + answer) ||
-    !hasHangul(questionKo) ||
-    !hasHangul(answerKo) ||
+    !parseMarkup(questionTranslation)?.length ||
+    !parseMarkup(answerTranslation)?.length ||
+    !check.learned(question + answer) ||
+    !check.translation(questionTranslation) ||
+    !check.translation(answerTranslation) ||
     ![...q, ...a].some(({ marked }) => marked)
   )
     return null;
@@ -139,9 +154,9 @@ function checkDialogue(
     scene,
     situation,
     question,
-    questionKo,
+    questionTranslation,
     answer,
-    answerKo,
+    answerTranslation,
     asker: speaker(field(raw, "asker")),
     answerer: speaker(field(raw, "answerer")),
   };
@@ -203,7 +218,7 @@ function hasIntegerNumber(text: string, start: number, end: number): boolean {
   return integer;
 }
 
-function readParts(text: string): ReplyParts | null {
+function readParts(text: string, code: string): ReplyParts | null {
   const start = text.search(/\{(?=[ \t\r\n]*(?:"|\}|$))/u);
   if (start < 0) return null;
   let index = start + 1;
@@ -271,7 +286,7 @@ function readParts(text: string): ReplyParts | null {
         if (end < 0) break;
         const item = value(end);
         if (key === "understood") result.understood = item;
-        if (key === "message_ko") result.message = item;
+        if (key === "message_" + code) result.message = item;
       }
       if (take("}")) return { ...result, truncated: false };
       if (!take(",")) return index === text.length ? result : null;
@@ -288,11 +303,15 @@ export function readReply(
   input: {
     query: string;
     language: LanguageCode;
+    translation?: string;
     known?: readonly UsageGroup[];
   },
 ): { ok: true; draft: Draft } | { ok: false; problem: ReplyProblem } {
   if (!text.trim()) return { ok: false, problem: "empty" };
-  const parts = readParts(text);
+  const translation = input.translation ?? "ko";
+  const code = primary(translation);
+  const language = { code, check: scriptCheck(input.language, translation) };
+  const parts = readParts(text, code);
   if (!parts) return { ok: false, problem: "not-json" };
   const understood = parts.understood !== false;
   const message = line(parts.message) ?? "";
@@ -309,7 +328,7 @@ export function readReply(
       byNumber.has(number)
     )
       continue;
-    const usage = checkHeadword(raw);
+    const usage = checkHeadword(raw, language);
     if (usage) byNumber.set(number, { usage, dialogues: [] });
   }
   let kept = 0;
@@ -324,7 +343,7 @@ export function readReply(
             ? byNumber.get(1)
             : undefined;
       if (!group) continue;
-      const dialogue = checkDialogue(raw, group.usage, input.query);
+      const dialogue = checkDialogue(raw, group.usage, input.query, language);
       if (dialogue) {
         group.dialogues.push(dialogue);
         kept++;

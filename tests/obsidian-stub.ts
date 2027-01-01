@@ -40,6 +40,7 @@ export class MarkdownView {
   }
 }
 export class PluginSettingTab {}
+export class FuzzySuggestModal {}
 export class Setting {}
 export class Notice {
   constructor(public message: string) {}

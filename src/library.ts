@@ -54,14 +54,15 @@ export class Library {
 
   async find(language: LanguageCode, query: string): Promise<Match[]> {
     const { vault } = this.app;
-    const folder = this.settings.folder;
+    const folders = this.settings.languages.map(({ folder }) => folder);
     const files = new Set(
       vault
         .getMarkdownFiles()
         .filter(
           (file) =>
-            (!folder || file.path.startsWith(folder + "/")) &&
-            this.hasCallout(file),
+            folders.some(
+              (folder) => !folder || file.path.startsWith(folder + "/"),
+            ) && this.hasCallout(file),
         ),
     );
     for (const path of this.settings.notes) {
@@ -124,12 +125,12 @@ export class Library {
       changed = true;
     }
     // A deleted folder stays the chosen one; the next save creates it again.
-    const [folder] = includes(this.settings.folder)
-      ? relocate(this.settings.folder)
-      : [];
-    if (folder !== undefined) {
-      this.settings.folder = folder;
-      changed = true;
+    if (newPath !== undefined) {
+      for (const language of this.settings.languages) {
+        if (!includes(language.folder)) continue;
+        language.folder = newPath + language.folder.slice(oldPath.length);
+        changed = true;
+      }
     }
     if (changed) await this.persist();
   }

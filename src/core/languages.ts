@@ -1,57 +1,128 @@
-import type { LanguageCode } from "./types";
-
 export interface Language {
-  code: LanguageCode;
-  locale: string;
-  nameKo: string;
-  nameEn: string;
-  script: string;
   style: string;
   reading: string;
-  rubyName: string;
   ruby: string;
 }
 
-export const LANGUAGES: Record<LanguageCode, Language> = {
+const instructions = {
   en: {
-    code: "en",
-    locale: "en-US",
-    nameKo: "영어",
-    nameEn: "English",
-    script: "[A-Za-zÀ-ɏ]+",
     style:
       "Contemporary spoken American English: contractions, phrasal verbs, everyday fillers and short natural replies. Never stiff textbook sentences that nobody says out loud.",
     reading:
       "American pronunciation in IPA between slashes, e.g. /ˌrezərˈveɪʃən/",
-    rubyName: "",
     ruby: "",
   },
   ja: {
-    code: "ja",
-    locale: "ja-JP",
-    nameKo: "일본어",
-    nameEn: "Japanese",
-    script: "(?=.*[ぁ-ヿ一-鿿々])[A-Za-zＡ-Ｚａ-ｚぁ-ヿ一-鿿々〆ー]+",
     style:
       "Spoken Japanese as natives really use it: drop subjects and particles where natives do, use sentence-final particles (ね, よ, かな, っけ), and move between です・ます, casual speech and 敬語 to suit the relationship. Avoid あなた and anything that sounds translated.",
     reading: "the reading in hiragana (katakana words: leave empty)",
-    rubyName: "후리가나",
     ruby: "In `text`, write every word that contains kanji as {base|reading}, with the reading in hiragana that fits the context: {明日|あした}、{行|い}きます、{今日|きょう}. A number goes inside the braces with its counter and is spelled out in the reading: {3人|さんにん}、{4時|よじ}. No kanji may appear outside braces. Leave kana-only and Latin words as they are. The item keeps its asterisks, outside the braces: **{予約|よやく}**.",
   },
 };
 
-export function hasHangul(text: string): boolean {
-  return /[ᄀ-ᇿ㄰-㆏가-힯]/u.test(text);
+export function languageTag(text: string): string | undefined {
+  const tag = text.trim();
+  const shape =
+    /^(?:[a-z]{2,3}|[a-z]{5,8})(?:-[a-z]{4})?(?:-(?:[a-z]{2}|[0-9]{3}))?$/iu;
+  if (!shape.test(tag)) return;
+  try {
+    const canonical = new Intl.Locale(tag).baseName;
+    return shape.test(canonical) ? canonical : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
-export function detect(query: string, current: LanguageCode): LanguageCode {
-  if (hasHangul(query)) return current;
-  const letters = query.replace(/[^\p{L}]/gu, "");
-  return (
-    Object.values(LANGUAGES).find(({ script }) =>
-      new RegExp(`^(?:${script})$`, "u").test(letters),
-    )?.code ?? current
+export function languageName(tag: string, uiLocale: string): string {
+  return new Intl.DisplayNames([uiLocale], { type: "language" }).of(tag) ?? tag;
+}
+
+export function primary(tag: string): string {
+  return new Intl.Locale(tag).language;
+}
+
+function scripts(tag: string): string[] {
+  const script = new Intl.Locale(tag).maximize().script;
+  switch (script) {
+    case "Jpan":
+      return ["Hira", "Kana", "Hani"];
+    case "Kore":
+      return ["Hang"];
+    case "Hans":
+    case "Hant":
+      return ["Hani"];
+    case undefined:
+    case "Zzzz":
+      return [];
+    default:
+      return scriptPattern(script) ? [script] : [];
+  }
+}
+
+function scriptPattern(
+  script: string,
+  property = "Script",
+): RegExp | undefined {
+  try {
+    return new RegExp("\\p{" + property + "=" + script + "}", "u");
+  } catch {
+    return undefined;
+  }
+}
+
+export function scriptCheck(language: string, translation: string) {
+  const learned = scripts(language);
+  const translated = scripts(translation);
+  const shared = translated.some((script) => learned.includes(script));
+  const required = shared
+    ? []
+    : translated.map((script) => scriptPattern(script));
+  const excluded = translated
+    .filter((script) => script !== "Latn" && !learned.includes(script))
+    .map((script) => scriptPattern(script));
+  return {
+    learned: (text: string) => !excluded.some((pattern) => pattern?.test(text)),
+    translation: (text: string) =>
+      !required.length || required.some((pattern) => pattern?.test(text)),
+  };
+}
+
+export function detect(
+  query: string,
+  current: string,
+  languages: readonly string[] = ["en", "ja"],
+  translation = "ko",
+): string {
+  const letters = [...query.normalize("NFKC")].filter((char) =>
+    /\p{L}/u.test(char),
   );
+  const nonLatin = letters.filter((char) => !/\p{Script=Latin}/u.test(char));
+  const sample = nonLatin.length ? nonLatin : letters;
+  const matches = (tag: string) => {
+    const patterns = scripts(tag).map((script) =>
+      scriptPattern(script, "Script_Extensions"),
+    );
+    return (
+      sample.length &&
+      sample.every((char) => patterns.some((pattern) => pattern?.test(char)))
+    );
+  };
+  if (matches(translation) || matches(current)) return current;
+  return languages.find(matches) ?? current;
+}
+
+export function speechLocale(tag: string): string {
+  return tag === "en" ? "en-US" : tag === "ja" ? "ja-JP" : tag;
+}
+
+export function languageInstructions(tag: string): Language {
+  if (tag === "en" || tag === "ja") return instructions[tag];
+  const name = languageName(tag, "en");
+  return {
+    style: `Contemporary spoken ${name} as natives really use it with each other: the everyday words, contractions, particles and short natural replies of conversation, with the politeness that fits the relationship. Never stiff textbook sentences that nobody says out loud.`,
+    reading: `the pronunciation in the notation that learners of ${name} are used to (for example pinyin with tone marks for Chinese, romanization for Korean or Thai, IPA between slashes for most other languages)`,
+    ruby: "",
+  };
 }
 
 // Python also treats the four ASCII information separators as whitespace.

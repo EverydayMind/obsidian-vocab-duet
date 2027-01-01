@@ -102,3 +102,50 @@ export async function useFakeSpeech(app, ids, voices = VOICES) {
     await app.run((id) => window.app.plugins.enablePlugin(id), id);
   }
 }
+
+/** A plugin that offers speech-playback-v1 and only writes down the calls. */
+export const offerSpeech = (app, lang = "ja") =>
+  app.run((lang) => {
+    window.played = [];
+    const { plugins } = window.app;
+    const manifest = { id: "fake-speech", name: "Fake Speech", version: "1" };
+    plugins.manifests["fake-speech"] = manifest;
+    plugins.enabledPlugins.add("fake-speech");
+    plugins.plugins["fake-speech"] = Object.defineProperty(
+      { manifest, unload() {}, onunload() {} },
+      Symbol.for("obsidian-speech-playback.v1"),
+      {
+        value: Object.freeze({
+          protocol: "obsidian-speech-playback",
+          protocolVersion: 1,
+          describe: () => ({
+            ready: true,
+            languages: [{ lang, location: "local" }],
+          }),
+          play: (items, options) => {
+            const call = {
+              items: JSON.parse(JSON.stringify(items)),
+              sourcePath: options.sourcePath,
+              active: navigator.userActivation.isActive,
+              stopped: false,
+            };
+            window.played.push(call);
+            window.speak = options.onEvent;
+            return {
+              ok: true,
+              handle: Object.freeze({
+                id: "1",
+                stop: () => {
+                  call.stopped = true;
+                  options.onEvent({ type: "stopped", reason: "caller" });
+                },
+                skipTo: () => true,
+              }),
+            };
+          },
+        }),
+        configurable: true,
+      },
+    );
+  }, lang);
+export const played = (app) => app.run(() => window.played.splice(0));

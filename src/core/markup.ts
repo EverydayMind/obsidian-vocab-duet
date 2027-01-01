@@ -6,7 +6,9 @@ export interface Segment {
 
 const tokenPattern = /\*\*|\{([^{}|*]+)\|([^{}|*]+)\}|[^*{}|]+/gu;
 const runsPattern = /([ぁ-ヿー0-9０-９A-Za-z]+)|[^ぁ-ヿー0-9０-９A-Za-z]+/gu;
-const wordCharacter = /[\p{L}\p{N}_]/u;
+const unspacedScript =
+  /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u;
+const wordCharacter = /[\p{L}\p{M}\p{N}_]/u;
 
 function regexLiteral(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -98,7 +100,9 @@ export function mark(text: string, words: readonly string[]): string {
     const pattern = [...word]
       .map((char) => (/[iIİı]/u.test(char) ? "[iIİı]" : regexLiteral(char)))
       .join("");
-    const needsBoundary = /^\p{ASCII}/u.test(word);
+    const needsBoundary =
+      /^\p{ASCII}/u.test(word) ||
+      (/^\p{L}/u.test(word) && !unspacedScript.test(word));
     const search = new RegExp(pattern, "giu");
     for (
       let match = search.exec(sentence);

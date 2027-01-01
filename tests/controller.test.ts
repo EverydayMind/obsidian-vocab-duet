@@ -32,7 +32,13 @@ const connection: Connection = {
 
 function fixture() {
   const vault = fakeVault();
-  const settings = readSettings({});
+  const settings = readSettings({
+    translation: "ko",
+    languages: [
+      { code: "en", folder: "Vocabulary/English" },
+      { code: "ja", folder: "Vocabulary/Japanese" },
+    ],
+  });
   const persist = vi.fn(async () => {});
   const library = new Library(vault.app, settings, persist);
   const saver = new Saver(vault.app, async () => true);
@@ -55,7 +61,7 @@ function fixture() {
     saver,
     persist,
   );
-  return { ...vault, controller, generate, cancel };
+  return { ...vault, controller, generate, cancel, settings };
 }
 
 function reply(word: string, question: string, reading = ""): string {
@@ -167,7 +173,7 @@ test("edits five texts with validation and rebuilds the exact preview", async ()
   expect(edit.problem).toBe("editMarkup");
   edit.fields.question = "한국어?";
   await controller.confirmEdit();
-  expect(edit.problem).toBe("editKorean");
+  expect(edit.problem).toBe("editScript");
   edit.fields.question = "Do you **charge** for delivery?";
   edit.fields.situation = "배달 요금을 묻는 손님";
   await controller.confirmEdit();
@@ -286,10 +292,10 @@ test("does not offer a finished plan again after a failed search", async () => {
   controller.pasted = reply("charge", dialogue.question);
   await controller.checkAnswer();
   const plan = controller.plan;
-  create("Vocabulary/other.md", "Other");
+  create("Vocabulary/English/other.md", "Other");
   const text = read.getMockImplementation();
   read.mockImplementation(async (file) => {
-    if (file.path === "Vocabulary/other.md") throw new Error("locked");
+    if (file.path === "Vocabulary/English/other.md") throw new Error("locked");
     return (await text?.(file)) ?? "";
   });
   await controller.save();
@@ -330,4 +336,43 @@ test("only shares known-note paths when known usages are included", async () => 
   controller.setIncludeKnown(false);
   await controller.generate();
   expect(generate.mock.calls[1]?.[2]).toEqual([]);
+});
+
+test("keeps copied and drafted translations through a settings change", async () => {
+  const { controller, settings } = fixture();
+  controller.setWord("charge");
+  await controller.find();
+  expect(controller.copyRequest()).toContain("Korean speakers");
+  settings.translation = "en";
+  controller.settingsChanged();
+  controller.pasted = reply("charge", dialogue.question);
+  await controller.checkAnswer();
+  expect(controller.draft?.translation).toBe("ko");
+  controller.startEdit(0);
+  const edit = controller.editing;
+  if (!edit) throw new Error("No edit");
+  edit.fields.answerTranslation = "Just fifty cents.";
+  await controller.confirmEdit();
+  expect(edit.problem).toBe("editScript");
+});
+
+test("updates only the untouched default path and clears drafts when a language is removed", async () => {
+  const { controller, settings } = fixture();
+  controller.setWord("charge");
+  await controller.find();
+  controller.pasted = reply("charge", dialogue.question);
+  await controller.checkAnswer();
+  const english = settings.languages[0]!;
+  english.folder = "English";
+  controller.settingsChanged();
+  expect(controller.newPath).toBe("English/charge.md");
+  await controller.setNewPath("My note.md");
+  english.folder = "Moved";
+  controller.settingsChanged();
+  expect(controller.newPath).toBe("My note.md");
+  settings.languages = settings.languages.filter(({ code }) => code !== "en");
+  controller.settingsChanged();
+  expect(controller.language).toBe("ja");
+  expect(controller.draft).toBeUndefined();
+  expect(controller.query).toBe("");
 });

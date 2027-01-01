@@ -31,7 +31,7 @@ test.each([
 });
 
 test("plans append and checks undo across line-ending conversions", () => {
-  const block = "> [!vocab-en-v1] charge\n> - 표제어 · **charge**";
+  const block = "> [!vocab-en] charge\n> - 📖 **charge**";
   expect(additionFor("", block)).toBe(block + "\n");
   expect(additionFor("a", block)).toBe("\n\n" + block + "\n");
   expect(additionFor("a\n", block)).toBe("\n" + block + "\n");

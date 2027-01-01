@@ -1,6 +1,7 @@
+import { languageTag } from "./languages";
 import { parseMarkup, plain } from "./markup";
 import { NoteContext } from "./save-plan";
-import { sceneKey, sceneLabel } from "./scenes";
+import { sceneKey, sceneIcon } from "./scenes";
 import type {
   Dialogue,
   LanguageCode,
@@ -70,27 +71,23 @@ export function formatGroup(
   const { usage, dialogues } = group;
   const text = (value: string) => allowLeadingQuote(escapeText(oneLine(value)));
   const lines = [
-    `> [!vocab-${language}-v1] ${text(query)}`,
-    `> - 표제어 · ${emphasize(text(usage.word))}`,
+    `> [!vocab-${language}] ${text(query)}`,
+    `> - 📖 ${emphasize(text(usage.word))}`,
   ];
-  if (usage.reading) lines.push(`> - 발음 · ${text(usage.reading)}`);
-  if (usage.say) lines.push(`> - 음성용 표기 · ${text(usage.say)}`);
-  lines.push(
-    `> - 품사 · ${text(usage.pos)}`,
-    `> - 뜻 · ${text(usage.meaning)}`,
-  );
-  if (usage.note) lines.push(`> - 설명 · ${text(usage.note)}`);
+  if (usage.reading) lines.push(`> - 🔊 ${text(usage.reading)}`);
+  if (usage.say) lines.push(`> - 📢 ${text(usage.say)}`);
+  lines.push(`> - 🧩 ${text(usage.pos)}`, `> - 💡 ${text(usage.meaning)}`);
+  if (usage.note) lines.push(`> - 📝 ${text(usage.note)}`);
   for (const dialogue of dialogues) {
-    lines.push(`> - 상황 · ${text(dialogue.situation)}`);
-    if (dialogue.scene)
-      lines.push(`>   - 장면 · ${text(sceneLabel(dialogue.scene))}`);
-    lines.push(
-      `>   - 화자 · ${dialogue.asker} / ${dialogue.answerer}`,
-      `>   - Q. ${escapeMarkup(dialogue.question)}`,
-      `>   - 질문 뜻 · ${escapeMarkup(dialogue.questionKo)}`,
-      `>   - A. ${escapeMarkup(dialogue.answer)}`,
-      `>   - 대답 뜻 · ${escapeMarkup(dialogue.answerKo)}`,
-    );
+    const icon = sceneIcon(dialogue.scene);
+    lines.push(`> - 🎬 ${icon ? icon + " " : ""}${text(dialogue.situation)}`);
+    for (const [speaker, line, translation] of [
+      [dialogue.asker, dialogue.question, dialogue.questionTranslation],
+      [dialogue.answerer, dialogue.answer, dialogue.answerTranslation],
+    ] as const) {
+      lines.push(`>   - ${speakers[speaker]} ${escapeMarkup(line)}`);
+      if (translation) lines.push(`>     - 🌐 ${escapeMarkup(translation)}`);
+    }
   }
   return lines.join("\n");
 }
@@ -128,20 +125,65 @@ export interface Entry {
   text: string;
 }
 
-interface IndexedDialogue {
-  dialogue: Dialogue;
-  question: number;
-  answer: number;
+const speakers = { female: "👩", male: "👨", any: "🧑" } as const;
+const marks = {
+  "📖": "word",
+  "🔊": "reading",
+  "📢": "say",
+  "🧩": "pos",
+  "💡": "meaning",
+  "📝": "note",
+  "🎬": "situation",
+  "🌐": "translation",
+} as const;
+
+export function entryMarker(text: string) {
+  const emoji =
+    /^(📖|🔊|📢|🧩|💡|📝|🎬|🌐|[👩👨🧑]\uFE0F?\p{Emoji_Modifier}?(?:\u200D\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?)*)\uFE0F?[:：]?[ \t]?/u.exec(
+      text,
+    );
+  if (emoji?.[1]) {
+    const first = Array.from(emoji[1])[0];
+    const speaker: Speaker | undefined =
+      first === speakers.female
+        ? "female"
+        : first === speakers.male
+          ? "male"
+          : first === speakers.any
+            ? "any"
+            : undefined;
+    const kind = speaker ? "person" : marks[first as keyof typeof marks];
+    return { kind, speaker, raw: text.slice(emoji[0].length) };
+  }
+  const qa = /^([qa])(?:[:：]\s*|\.\s+)/iu.exec(text);
+  return {
+    kind:
+      qa?.[1]?.toLowerCase() === "q" ? "question" : qa ? "answer" : undefined,
+    speaker: undefined,
+    raw: text.slice(qa?.[0].length ?? 0),
+  };
 }
 
-function speaker(value: string | undefined): Speaker {
-  return value === "female" || value === "male" ? value : "any";
+export function calloutLanguage(name: string): string | undefined {
+  return /^vocab-/iu.test(name) ? languageTag(name.slice(6)) : undefined;
+}
+
+interface IndexedDialogue {
+  dialogue: Dialogue;
+  first: number;
+  last: number;
+  situation: number;
+  question: number;
+  answer: number;
+  questionTranslation: number;
+  answerTranslation: number;
 }
 
 function read(
   entries: readonly Entry[],
   decode: (value: string) => string,
   word: (value: string) => string,
+  title: string,
 ) {
   const usage: Usage = {
     word: "",
@@ -151,132 +193,110 @@ function read(
     meaning: "",
     note: "",
   };
-  const dialogues: (IndexedDialogue & { first: number; last: number })[] = [];
-  let current: (typeof dialogues)[number] | undefined;
+  const dialogues: IndexedDialogue[] = [];
+  let current: IndexedDialogue | undefined;
+  let lastLine: "question" | "answer" | undefined;
   let unknown = 0;
-  for (const [index, entry] of entries.entries()) {
-    const separator = entry.text.indexOf(" · ");
-    const label = separator < 0 ? entry.text : entry.text.slice(0, separator);
-    const raw = separator < 0 ? "" : entry.text.slice(separator + 3);
-    const value = decode(raw);
-    if (label === "상황" && separator >= 0) {
-      current = {
-        dialogue: {
-          scene: "",
-          situation: value,
-          question: "",
-          questionKo: "",
-          answer: "",
-          answerKo: "",
-          asker: "any",
-          answerer: "any",
-        },
-        first: index,
-        last: index,
-        question: -1,
-        answer: -1,
-      };
-      dialogues.push(current);
-      continue;
-    }
-    if (current) current.last = index;
-    if (
-      entry.text.startsWith("Q. ") ||
-      entry.text.startsWith("A. ") ||
-      label === "Q." ||
-      label === "A."
-    ) {
-      if (!current) {
-        unknown++;
-      } else if (entry.text.startsWith("Q.")) {
-        current.dialogue.question = decode(entry.text.slice(3));
-        current.question = index;
-      } else {
-        current.dialogue.answer = decode(entry.text.slice(3));
-        current.answer = index;
-      }
-      continue;
-    }
-    if (separator < 0) {
-      unknown++;
-      continue;
-    }
-    switch (label) {
-      case "표제어":
-        usage.word = word(raw);
-        break;
-      case "발음":
-        usage.reading = value;
-        break;
-      case "음성용 표기":
-        usage.say = value;
-        break;
-      case "품사":
-        usage.pos = value;
-        break;
-      case "뜻":
-        usage.meaning = value;
-        break;
-      case "설명":
-        usage.note = value;
-        break;
-      case "장면":
-        if (current) {
-          current.dialogue.scene = sceneKey(value);
-        } else unknown++;
-        break;
-      case "화자": {
-        if (!current) {
-          unknown++;
-          break;
-        }
-        const [asker, answerer] = value.split("/").map((part) => part.trim());
-        current.dialogue.asker = speaker(asker);
-        current.dialogue.answerer = speaker(answerer);
-        break;
-      }
-      case "질문 뜻":
-        if (current) {
-          current.dialogue.questionKo = value;
-        } else unknown++;
-        break;
-      case "대답 뜻":
-        if (current) {
-          current.dialogue.answerKo = value;
-        } else unknown++;
-        break;
-      default:
-        unknown++;
-    }
+  function begin(index: number, situation = -1) {
+    current = {
+      dialogue: {
+        scene: "",
+        situation: "",
+        question: "",
+        answer: "",
+        questionTranslation: "",
+        answerTranslation: "",
+        asker: "any",
+        answerer: "any",
+      },
+      first: index,
+      last: index,
+      situation,
+      question: -1,
+      answer: -1,
+      questionTranslation: -1,
+      answerTranslation: -1,
+    };
+    dialogues.push(current);
+    lastLine = undefined;
+    return current;
   }
-  return {
-    usage: usage.word ? usage : null,
-    dialogues: dialogues.filter(
-      ({ question, answer }) => question >= 0 && answer >= 0,
-    ),
-    unknown,
-  };
+  for (const [index, entry] of entries.entries()) {
+    const { kind, speaker, raw } = entryMarker(entry.text);
+    if (kind === "situation") {
+      const block = begin(index, index);
+      const icon = /^(\p{Extended_Pictographic})\uFE0F?[ \t]?/u.exec(raw);
+      block.dialogue.scene = sceneKey(icon?.[1] ?? "");
+      block.dialogue.situation = decode(
+        block.dialogue.scene ? raw.slice(icon?.[0].length) : raw,
+      );
+      continue;
+    }
+    if (kind && kind in usage) {
+      const key = kind as keyof Usage;
+      usage[key] = key === "word" ? word(raw) : decode(raw);
+      continue;
+    }
+    if (kind === "person" || kind === "question" || kind === "answer") {
+      const line =
+        kind === "person"
+          ? current && current.question >= 0 && current.answer < 0
+            ? "answer"
+            : "question"
+          : kind;
+      if (line === "answer" && (!current || current.answer >= 0)) continue;
+      const block =
+        line === "question" && (!current || current.question >= 0)
+          ? begin(index)
+          : current;
+      if (!block) continue;
+      block[line] = index;
+      block.last = index;
+      block.dialogue[line] = decode(raw);
+      block.dialogue[line === "question" ? "asker" : "answerer"] =
+        speaker ?? "any";
+      lastLine = line;
+      continue;
+    }
+    if (current && lastLine) {
+      const spoken = current[lastLine];
+      const field =
+        lastLine === "question" ? "questionTranslation" : "answerTranslation";
+      if (
+        kind === "translation" ||
+        (!kind &&
+          current[field] < 0 &&
+          spoken + 1 === index &&
+          entry.depth > (entries[spoken]?.depth ?? 0))
+      ) {
+        current[field] = index;
+        current.last = index;
+        current.dialogue[field] = decode(raw);
+        continue;
+      }
+    }
+    unknown++;
+  }
+  const complete = dialogues.filter(
+    ({ dialogue }) => dialogue.question && dialogue.answer,
+  );
+  if (!usage.word && complete.length) usage.word = title;
+  return { usage: usage.word ? usage : null, dialogues: complete, unknown };
 }
 
-export function readEntries(entries: readonly Entry[]): {
-  usage: Usage | null;
-  dialogues: IndexedDialogue[];
-  unknown: number;
-} {
-  const { usage, dialogues, unknown } = read(
+export function readEntries(entries: readonly Entry[], title = "") {
+  return read(
     entries,
     (value) => value,
     (value) => (parseMarkup(value) ? plain(value) : value),
+    title,
   );
-  return {
-    usage,
-    dialogues: dialogues.map(({ dialogue, question, answer }) => ({
-      dialogue,
-      question,
-      answer,
-    })),
-    unknown,
-  };
+}
+
+function indent(text: string): number {
+  let width = 0;
+  for (const char of text) width += char === "\t" ? 4 - (width % 4) : 1;
+  return width;
 }
 
 function noteWord(value: string): string {
@@ -298,7 +318,7 @@ export function readNote(text: string): SavedBlock[] {
   let positions: number[] = [];
   function finish() {
     if (!block) return;
-    const parsed = read(entries, unescape, noteWord);
+    const parsed = read(entries, unescape, noteWord, block.query);
     block.usage = parsed.usage;
     block.unknown = parsed.unknown;
     block.dialogues = parsed.dialogues.map(
@@ -329,14 +349,12 @@ export function readNote(text: string): SavedBlock[] {
     }
     if (/^[ \t]*\[!/u.test(quote)) {
       finish();
-      const header = /^[ \t]*\[!vocab-(en|ja)-v1\][+-]?(?:[ \t](.*))?$/u.exec(
-        quote,
-      );
-      const language = header?.[1];
-      if (language === "en" || language === "ja") {
+      const header = /^[ \t]*\[!([^\]]+)\][+-]?(?:[ \t](.*))?$/u.exec(quote);
+      const language = calloutLanguage(header?.[1] ?? "");
+      if (language) {
         block = {
           language,
-          query: unescape(header?.[2] ?? ""),
+          query: unescape(header?.[2]?.trim() ? header[2] : ""),
           firstLine: index,
           lastLine: index,
           usage: null,
@@ -350,7 +368,7 @@ export function readNote(text: string): SavedBlock[] {
     block.lastLine = index;
     const entry = /^([ \t]*)(?:[-+*]|\d+[.)])[ \t]+(.*)$/u.exec(quote);
     if (entry?.[2] !== undefined) {
-      entries.push({ depth: entry[1]?.length ?? 0, text: entry[2] });
+      entries.push({ depth: indent(entry[1] ?? ""), text: entry[2] });
       positions.push(index);
     } else if (quote.trim()) {
       entries.push({ depth: 0, text: quote.trim() });

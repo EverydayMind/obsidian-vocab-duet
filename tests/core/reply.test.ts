@@ -155,9 +155,9 @@ test("drops braces that hold no reading, and readings in Korean", () => {
           ...dialogue,
           situation: "{식당|しょくどう}에서 점원을 부르는 손님",
           question: "**{すみません}**、{少|すこ}し{時間|じかん}いいですか？",
-          questionKo: "**{저기요|すみません}**, {잠시}만 시간 되세요?",
+          questionTranslation: "**{저기요|すみません}**, {잠시}만 시간 되세요?",
           answer: "はい、{何|なん}}でしょうか。",
-          answerKo: "네, {무슨} {일|こと}이세요?",
+          answerTranslation: "네, {무슨} {일|こと}이세요?",
         }),
       ],
     }),
@@ -173,9 +173,9 @@ test("drops braces that hold no reading, and readings in Korean", () => {
   expect(read?.dialogues[0]).toMatchObject({
     situation: "식당에서 점원을 부르는 손님",
     question: "**すみません**、{少|すこ}し{時間|じかん}いいですか？",
-    questionKo: "**저기요**, 잠시만 시간 되세요?",
+    questionTranslation: "**저기요**, 잠시만 시간 되세요?",
     answer: "はい、{何|なん}でしょうか。",
-    answerKo: "네, 무슨 일이세요?",
+    answerTranslation: "네, 무슨 일이세요?",
   });
 });
 
@@ -187,13 +187,15 @@ test.each([
   const result = readReply(
     JSON.stringify({
       headwords: [rawHeadword({ ...usage, word: "開ける" })],
-      dialogues: [rawDialogue({ ...dialogue, question: text, questionKo: ko })],
+      dialogues: [
+        rawDialogue({ ...dialogue, question: text, questionTranslation: ko }),
+      ],
     }),
     { query: "開ける", language: "ja" },
   );
   const pair = result.ok ? result.draft.groups[0]?.dialogues[0] : undefined;
   expect(pair?.question).toBe(read);
-  expect(pair?.questionKo).toBe(read && ko);
+  expect(pair?.questionTranslation).toBe(read && ko);
 });
 
 test("keeps a dialogue that does not start with a question", () => {
@@ -222,7 +224,7 @@ test("auto-marks Japanese questions ending in か。 using the item as a fallbac
       rawDialogue({
         ...dialogue,
         question: "{予約|よやく}しましたか。",
-        questionKo: "예약했습니까?",
+        questionTranslation: "예약했습니까?",
         answer: "はい、しました。",
       }),
     ],
@@ -311,4 +313,148 @@ test("limits untrusted arrays and values and rejects hostile types quickly", () 
     ],
   ).toEqual([46, 12, 34]);
   expect(Object.prototype).not.toHaveProperty("polluted");
+});
+
+test.each([
+  {
+    language: "fr",
+    translation: "en",
+    word: "réserver",
+    reading: "/ʁe.zɛʁ.ve/",
+    pos: "transitive verb",
+    meaning: "to book",
+    situation: "a diner calling for a table",
+    question: "Je peux **réserver** pour deux ?",
+    answer: "Oui, pour quelle heure ?",
+    questionTranslation: "Can I **book** for two?",
+    answerTranslation: "Yes, for what time?",
+  },
+  {
+    language: "ko",
+    translation: "en",
+    word: "예약하다",
+    reading: "yeyak hada",
+    pos: "transitive verb",
+    meaning: "to make a reservation",
+    situation: "a diner making a reservation",
+    question: "두 명 **예약**할 수 있을까요?",
+    answer: "네, 몇 시로 해 드릴까요?",
+    questionTranslation: "Could I **book** for two?",
+    answerTranslation: "Yes, what time would you like?",
+  },
+  {
+    language: "en",
+    translation: "es-419",
+    word: "charge",
+    reading: "/tʃɑrdʒ/",
+    pos: "verbo transitivo",
+    meaning: "cobrar",
+    situation: "un cliente que pregunta por un recargo",
+    question: "Do you **charge** extra for delivery?",
+    answer: "It's free on orders over $30.",
+    questionTranslation: "¿**Cobran** más por el envío?",
+    answerTranslation: "Es gratis en pedidos de más de 30 dólares.",
+  },
+  {
+    language: "zh-CN",
+    translation: "ko",
+    word: "预约",
+    reading: "yùyuē",
+    pos: "타동사",
+    meaning: "예약하다",
+    situation: "진료 시간을 예약하려는 환자",
+    question: "可以**预约**明天上午吗？",
+    answer: "可以，十点还有空。",
+    questionTranslation: "내일 오전으로 **예약**할 수 있을까요?",
+    answerTranslation: "네, 열 시가 비어 있어요.",
+  },
+])(
+  "reads a $language dialogue with $translation translation fields",
+  (sample) => {
+    const code = sample.translation.split("-")[0]!;
+    const reply = readReply(
+      JSON.stringify({
+        understood: true,
+        ["message_" + code]: "",
+        headwords: [
+          {
+            number: 1,
+            word: sample.word,
+            reading: sample.reading,
+            say: "",
+            ["pos_" + code]: sample.pos,
+            ["meaning_" + code]: sample.meaning,
+            ["note_" + code]: "",
+          },
+        ],
+        dialogues: [
+          {
+            headword: 1,
+            scene: "phone_text",
+            ["situation_" + code]: sample.situation,
+            question: {
+              text: sample.question,
+              [code]: sample.questionTranslation,
+            },
+            answer: { text: sample.answer, [code]: sample.answerTranslation },
+            asker: "any",
+            answerer: "any",
+          },
+        ],
+      }),
+      {
+        query: sample.word,
+        language: sample.language,
+        translation: sample.translation,
+      },
+    );
+    if (!reply.ok) throw new Error(reply.problem);
+    expect(reply.draft.groups[0]).toMatchObject({
+      usage: { word: sample.word, meaning: sample.meaning },
+      dialogues: [
+        {
+          questionTranslation: sample.questionTranslation,
+          answerTranslation: sample.answerTranslation,
+        },
+      ],
+    });
+  },
+);
+
+test("drops readings that a model puts into a translation or a note", () => {
+  const reply = readReply(
+    JSON.stringify({
+      understood: true,
+      message_en: "",
+      headwords: [
+        {
+          number: 1,
+          word: "予約",
+          reading: "よやく",
+          say: "",
+          pos_en: "noun",
+          meaning_en: "reservation",
+          note_en: "Often with {取|と}る.",
+        },
+      ],
+      dialogues: [
+        {
+          headword: 1,
+          scene: "phone_text",
+          situation_en: "a guest calling",
+          question: { text: "**{予約|よやく}**は？", en: "A {予約|よやく}?" },
+          answer: { text: "はい。", en: "Yes." },
+          asker: "any",
+          answerer: "any",
+        },
+      ],
+    }),
+    { query: "予約", language: "ja", translation: "en" },
+  );
+  expect(reply.ok && reply.draft.groups[0]).toMatchObject({
+    usage: { note: "Often with 取る." },
+    dialogues: [
+      { question: "**{予約|よやく}**は？", questionTranslation: "A 予約?" },
+    ],
+  });
 });

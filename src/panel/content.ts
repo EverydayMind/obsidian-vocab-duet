@@ -1,7 +1,7 @@
 import { Notice } from "obsidian";
 import { sameUsage } from "../core/compare";
 import { align } from "../core/markup";
-import { sceneLabel } from "../core/scenes";
+import { sceneIcon } from "../core/scenes";
 import type { Dialogue, LanguageCode, Usage } from "../core/types";
 import { isKorean, t } from "../i18n";
 import { appendSegments, markup, playButton, translation } from "../render";
@@ -89,7 +89,10 @@ function heading(
   speech: Speech,
 ): void {
   const title = parent.createEl("h5");
-  if (language === "ja" && /^[ぁ-ゖァ-ヺー]+$/u.test(usage.reading))
+  if (
+    language.split("-")[0] === "ja" &&
+    /^[ぁ-ゖァ-ヺー]+$/u.test(usage.reading)
+  )
     appendSegments(title, align(usage.word, usage.reading));
   else title.append(usage.word);
   const line = spokenHeadword(usage, language, path ?? "draft");
@@ -117,24 +120,24 @@ function exchange(
 ): Spoken[] {
   const lines = spokenDialogue(dialogue, language, path ?? "draft");
   const title = parent.createDiv({ cls: "vocab-duet-situation" });
+  const icon = sceneIcon(dialogue.scene);
+  if (icon) title.append(icon + " ");
   markup(title, dialogue.situation);
-  if (dialogue.scene)
-    title.createSpan({
-      text: ` · ${sceneLabel(dialogue.scene)}`,
-      cls: "vocab-duet-badge",
-    });
   playButton(title, "dialogue", () =>
     speech.play({ kind: "dialogue", lines, path }),
   );
   for (const [index, line] of lines.entries()) {
-    const row = parent.createDiv();
+    const row = parent.createDiv({ attr: { dir: "auto" } });
     row.dataset.vocabLine = line.key;
     markup(row, index === 0 ? dialogue.question : dialogue.answer);
     playButton(row, "line", () =>
       speech.play({ kind: "line", lines: [line], path }),
     );
-    const translated = parent.createDiv();
-    markup(translated, index === 0 ? dialogue.questionKo : dialogue.answerKo);
+    const translated = parent.createDiv({ attr: { dir: "auto" } });
+    markup(
+      translated,
+      index === 0 ? dialogue.questionTranslation : dialogue.answerTranslation,
+    );
     translation(translated);
   }
   return lines;

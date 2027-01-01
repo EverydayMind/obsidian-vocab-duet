@@ -1,81 +1,46 @@
 // The saved dialogues in ordinary notes, with a fake speech plugin.
 import { equal, ok, sleep, suite } from "./harness.mjs";
+import { offerSpeech, played } from "./speech.mjs";
 
 const NOTE = `Intro with {not|ruby} and $x^{2}$.
 
-> [!vocab-ja-v1] 予約
-> - 표제어 · **{予約|よやく}**
-> - 발음 · よやく
-> - 품사 · 명사
-> - 뜻 · 예약
+> [!vocab-ja] 予約
+> - 📖 **{予約|よやく}**
+> - 🔊 よやく
+> - 🧩 명사
+> - 💡 예약
 > - 내가 쓴 줄
-> - 상황 · 치과 접수처에서 시간을 묻는 환자
->   - 장면 · 병원·건강
->   - 화자 · any / female
->   - Q. {明日|あした}の**{予約|よやく}**は{何時|なんじ}ですか？
->   - 질문 뜻 · 내일 **예약**은 몇 시인가요?
->   - A. {4時|よじ}です。
->   - 대답 뜻 · 4시예요.
+> - 🎬 🏥 치과 접수처에서 시간을 묻는 환자
+>   - 🧑 {明日|あした}の**{予約|よやく}**は{何時|なんじ}ですか？
+>     - 🌐 내일 **예약**은 몇 시인가요?
+>   - 👩 {4時|よじ}です。
+>     - 🌐 4시예요.
 
-> [!vocab-en-v2] future
+> [!vocab-en-v1] old
 > - Q. {a|b}?
 
 > [!note] plain
 > - Q. {a|b}?
 `;
+const SHORT = `> [!vocab-en] charge
+> - Q: Do you charge extra?
+>   - 추가 요금이 있나요?
+> - A: Yes, it's fifty cents.
+`;
+
 const PLAY = ".markdown-preview-view .vocab-duet-play";
 
-/** A plugin that offers speech-playback-v1 and only writes down the calls. */
-const offerSpeech = (app) =>
-  app.run(() => {
-    window.played = [];
-    const { plugins } = window.app;
-    const manifest = { id: "fake-speech", name: "Fake Speech", version: "1" };
-    plugins.manifests["fake-speech"] = manifest;
-    plugins.enabledPlugins.add("fake-speech");
-    plugins.plugins["fake-speech"] = Object.defineProperty(
-      { manifest, unload() {}, onunload() {} },
-      Symbol.for("obsidian-speech-playback.v1"),
-      {
-        value: Object.freeze({
-          protocol: "obsidian-speech-playback",
-          protocolVersion: 1,
-          describe: () => ({
-            ready: true,
-            languages: [{ lang: "ja", location: "local" }],
-          }),
-          play: (items, options) => {
-            const call = {
-              items: JSON.parse(JSON.stringify(items)),
-              sourcePath: options.sourcePath,
-              active: navigator.userActivation.isActive,
-              stopped: false,
-            };
-            window.played.push(call);
-            window.speak = options.onEvent;
-            return {
-              ok: true,
-              handle: Object.freeze({
-                id: "1",
-                stop: () => {
-                  call.stopped = true;
-                  options.onEvent({ type: "stopped", reason: "caller" });
-                },
-                skipTo: () => true,
-              }),
-            };
-          },
-        }),
-        configurable: true,
-      },
-    );
-  });
-const played = (app) => app.run(() => window.played.splice(0));
 const kind = (play) => `${PLAY}[data-play="${play}"]`;
 
 await suite(
   "notes",
-  { files: { "words.md": NOTE, "other.md": "Something else.\n" } },
+  {
+    files: {
+      "words.md": NOTE,
+      "other.md": "Something else.\n",
+      "short.md": SHORT,
+    },
+  },
   {
     "without a speech plugin a button explains what is missing": async (
       app,
@@ -91,7 +56,7 @@ await suite(
     "only our callouts get furigana and buttons": async (app) => {
       const seen = await app.run(() => {
         const root = document.querySelector(".markdown-preview-view");
-        const ours = root.querySelector('[data-callout="vocab-ja-v1"]');
+        const ours = root.querySelector('[data-callout="vocab-ja"]');
         return {
           ruby: [...ours.querySelectorAll("ruby")].map((r) => r.outerHTML),
           bold: ours.querySelectorAll("strong").length,
@@ -174,7 +139,7 @@ await suite(
               ".markdown-preview-view .vocab-duet-playing",
             ),
           ].map((e) => [
-            /A\./.test(e.textContent),
+            e.textContent.includes("👩") && !e.textContent.includes("4시예요."),
             getComputedStyle(e).backgroundColor !== "rgba(0, 0, 0, 0)",
           ]),
         ),
@@ -226,5 +191,37 @@ await suite(
         equal(await app.run((s) => !!document.querySelector(s), live), true);
         equal(await app.read("words.md"), NOTE);
       },
+    "a short handwritten note plays its word and two lines": async (app) => {
+      await offerSpeech(app, "en");
+      await app.open("short.md", { mode: "preview", wait: PLAY });
+      equal(
+        await app.run(
+          (selector) =>
+            [...window.e2e.leaf().querySelectorAll(selector)].map(
+              (button) => button.dataset.play,
+            ),
+          PLAY,
+        ),
+        ["word", "line", "line"],
+      );
+      equal(
+        await app.run(
+          () =>
+            window.e2e.leaf().querySelector(".vocab-duet-translation")
+              .textContent,
+        ),
+        "추가 요금이 있나요?",
+      );
+      await app.press(kind("word"));
+      const [call] = await played(app);
+      equal(
+        call.items.map(({ text, lang }) => [text, lang]),
+        [
+          ["charge", "en-US"],
+          ["Do you charge extra?", "en-US"],
+          ["Yes, it's fifty cents.", "en-US"],
+        ],
+      );
+    },
   },
 );

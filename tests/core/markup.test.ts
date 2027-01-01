@@ -56,3 +56,11 @@ test("marks whole words with Unicode neighbours and UTF-16 offsets", () => {
     "{出発|しゅっぱつ}**は**{明日|あした}？",
   );
 });
+
+test("respects word boundaries for accented and Cyrillic words", () => {
+  expect(mark("préété été", ["été"])).toBe("préété **été**");
+  expect(mark("приветствие, привет", ["привет"])).toBe(
+    "приветствие, **привет**",
+  );
+  expect(mark("caféine café", ["café"])).toBe("caféine **café**");
+});

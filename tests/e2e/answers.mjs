@@ -72,3 +72,11 @@ export const AKU = answer(
     ),
   ],
 );
+
+export const KOREAN_TRANSLATION = {
+  translation: "ko",
+  languages: [
+    { code: "en", folder: "Vocabulary/English" },
+    { code: "ja", folder: "Vocabulary/Japanese" },
+  ],
+};

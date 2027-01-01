@@ -1,7 +1,7 @@
 // Making dialogues with the example provider: no Verbex, no change here.
 import path from "node:path";
 import { build } from "esbuild";
-import { CHARGE } from "./answers.mjs";
+import { CHARGE, KOREAN_TRANSLATION } from "./answers.mjs";
 import { equal, ok, sleep, suite } from "./harness.mjs";
 
 const ROOT = path.resolve(import.meta.dirname, "../..");
@@ -41,7 +41,10 @@ await suite(
       "secret/notes.md": "We charge.\n",
       "host.md": "They charge too.\n\n![[secret/notes]]\n",
     },
-    pluginData: { [ID]: { reply: CHARGE, privateFolders: ["secret"] } },
+    pluginData: {
+      "vocab-duet": KOREAN_TRANSLATION,
+      [ID]: { reply: CHARGE, privateFolders: ["secret"] },
+    },
   },
   {
     "the example keeps the contract": async (app) => {

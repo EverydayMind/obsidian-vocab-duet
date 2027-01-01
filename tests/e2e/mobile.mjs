@@ -1,11 +1,15 @@
 // Obsidian's own emulation of its mobile app. No phone: a real iPhone or
 // Android phone still has to be tried by hand.
-import { CHARGE } from "./answers.mjs";
+import { CHARGE, KOREAN_TRANSLATION } from "./answers.mjs";
 import { equal, ok, suite } from "./harness.mjs";
 
 await suite(
   "mobile",
-  { mobile: true, files: { "a.md": "A note.\n" } },
+  {
+    mobile: true,
+    pluginData: { "vocab-duet": KOREAN_TRANSLATION },
+    files: { "a.md": "A note.\n" },
+  },
   {
     "paste, save and review on a phone": async (app) => {
       await app.open("a.md", { mode: "preview" });

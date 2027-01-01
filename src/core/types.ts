@@ -1,4 +1,4 @@
-export type LanguageCode = "en" | "ja";
+export type LanguageCode = string;
 export type Speaker = "female" | "male" | "any";
 
 /** One use of a word: one part of speech with one meaning. Plain text without markup. */
@@ -13,13 +13,13 @@ export interface Usage {
 
 /** Lines keep their markup: **word** and {base|reading}. */
 export interface Dialogue {
-  /** A key of SCENES, or a label that this version does not know. "" if there is none. */
+  /** A key of SCENES, or "" if there is none. */
   scene: string;
   situation: string;
   question: string;
-  questionKo: string;
+  questionTranslation: string;
   answer: string;
-  answerKo: string;
+  answerTranslation: string;
   asker: Speaker;
   answerer: Speaker;
 }

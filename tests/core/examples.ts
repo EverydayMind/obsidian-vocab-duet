@@ -13,9 +13,9 @@ export const dialogue: Dialogue = {
   scene: "restaurant_cafe",
   situation: "카페에서 우유 변경 요금을 묻는 손님",
   question: "Do you **charge** extra for oat milk?",
-  questionKo: "귀리 우유로 바꾸면 **추가 요금을 받나요**?",
+  questionTranslation: "귀리 우유로 바꾸면 **추가 요금을 받나요**?",
   answer: "Just fifty cents.",
-  answerKo: "50센트만 더 받아요.",
+  answerTranslation: "50센트만 더 받아요.",
   asker: "any",
   answerer: "any",
 };
@@ -39,8 +39,8 @@ export function rawDialogue(pair: Dialogue = dialogue, headword = 1) {
     headword,
     scene: pair.scene,
     situation_ko: pair.situation,
-    question: { text: pair.question, ko: pair.questionKo },
-    answer: { text: pair.answer, ko: pair.answerKo },
+    question: { text: pair.question, ko: pair.questionTranslation },
+    answer: { text: pair.answer, ko: pair.answerTranslation },
     asker: pair.asker,
     answerer: pair.answerer,
   };

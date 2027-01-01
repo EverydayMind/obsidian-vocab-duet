@@ -2,7 +2,7 @@ import { expect, test, vi } from "vitest";
 import { Saver } from "../src/save";
 import { fakeVault } from "./fake-vault";
 
-const block = "> [!vocab-en-v1] charge\n> - 표제어 · **charge**";
+const block = "> [!vocab-en] charge\n> - 📖 **charge**";
 
 async function planned(saver: Saver, path: string, create = false) {
   const result = await saver.plan(path, create, block);

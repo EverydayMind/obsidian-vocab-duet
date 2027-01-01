@@ -1,5 +1,5 @@
 // Everything that has to work with this plugin alone.
-import { AKU, CHARGE } from "./answers.mjs";
+import { AKU, CHARGE, KOREAN_TRANSLATION } from "./answers.mjs";
 import { equal, ok, sleep, suite } from "./harness.mjs";
 
 const PANEL = ".vocab-duet-panel";
@@ -46,6 +46,7 @@ const forget = async (app, path) => {
 await suite(
   "without-ai",
   {
+    pluginData: { "vocab-duet": KOREAN_TRANSLATION },
     files: {
       "diary.md":
         "# Diary\n\nA line of mine that stays.\n\n- a list\n- without an end",
@@ -112,8 +113,8 @@ await suite(
       await button(app, "Save 2 dialogues");
       await app.until((p) => window.app.vault.adapter.exists(p), [path]);
       const note = await app.read(path);
-      ok(note.startsWith("> [!vocab-en-v1] charge\n"), note.slice(0, 80));
-      ok(note.includes("> - 뜻 · (배터리를) 충전하다"), "second usage");
+      ok(note.startsWith("> [!vocab-en] charge\n"), note.slice(0, 80));
+      ok(note.includes("> - 💡 (배터리를) 충전하다"), "second usage");
       ok(!note.includes("new screen"), "an unselected dialogue was saved");
     },
 
@@ -151,7 +152,7 @@ await suite(
         (await window.app.vault.adapter.read("diary.md")).includes("[!vocab"),
       );
       const after = await app.read("diary.md");
-      ok(after.startsWith(`${before}\n\n> [!vocab-en-v1] charge\n`), after);
+      ok(after.startsWith(`${before}\n\n> [!vocab-en] charge\n`), after);
       equal(
         await app.run(() =>
           window.app.workspace
