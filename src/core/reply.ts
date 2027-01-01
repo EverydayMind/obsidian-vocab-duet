@@ -42,17 +42,33 @@ function line(value: unknown): string | undefined {
   return [...clean].length <= 500 ? clean : undefined;
 }
 
+/** Models put braces around words without a reading, or close them twice. */
+function foreign(value: unknown): string | undefined {
+  return line(value)?.replace(
+    /(\{[^{}|*]+\|[^{}|*]+\})|\{([^{}|*]+)\}|\}/gu,
+    "$1$2",
+  );
+}
+
+/** Korean has no readings, yet models add them next to Japanese lines. */
+function korean(value: unknown): string | undefined {
+  return line(value)?.replace(
+    /\{([^{}|*]+)(?:\|[^{}|*\p{Script=Hangul}]+)?\}/gu,
+    "$1",
+  );
+}
+
 function speaker(value: unknown): Speaker {
   return value === "female" || value === "male" ? value : "any";
 }
 
 function checkHeadword(raw: unknown): Usage | null {
-  const word = line(field(raw, "word"));
-  const say = line(field(raw, "say"));
+  const word = foreign(field(raw, "word"));
+  const say = foreign(field(raw, "say"));
   const reading = line(field(raw, "reading"));
   const pos = line(field(raw, "pos_ko"));
-  const meaning = line(field(raw, "meaning_ko"));
-  const note = line(field(raw, "note_ko"));
+  const meaning = korean(field(raw, "meaning_ko"));
+  const note = korean(field(raw, "note_ko"));
   if (
     word === undefined ||
     say === undefined ||
@@ -84,11 +100,11 @@ function checkDialogue(
 ): Dialogue | null {
   const questionRaw = field(raw, "question");
   const answerRaw = field(raw, "answer");
-  let question = line(field(questionRaw, "text"));
-  let answer = line(field(answerRaw, "text"));
-  const questionKo = line(field(questionRaw, "ko"));
-  const answerKo = line(field(answerRaw, "ko"));
-  const situation = line(field(raw, "situation_ko"));
+  let question = foreign(field(questionRaw, "text"));
+  let answer = foreign(field(answerRaw, "text"));
+  const questionKo = korean(field(questionRaw, "ko"));
+  const answerKo = korean(field(answerRaw, "ko"));
+  const situation = korean(field(raw, "situation_ko"));
   const scene = line(field(raw, "scene"));
   if (
     !question ||

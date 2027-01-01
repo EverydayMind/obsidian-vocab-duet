@@ -139,6 +139,64 @@ test.each([
   expect(result).toEqual({ ok: false, problem: "no-dialogues" });
 });
 
+test("drops braces that hold no reading, and readings in Korean", () => {
+  const result = readReply(
+    JSON.stringify({
+      headwords: [
+        rawHeadword({
+          ...usage,
+          word: "{すみません}",
+          say: "{すみません}",
+          meaning: "{실례|しつれい}합니다",
+          note: "{부탁}하기 전에 씁니다.",
+        }),
+      ],
+      dialogues: [
+        rawDialogue({
+          ...dialogue,
+          situation: "{식당|しょくどう}에서 점원을 부르는 손님",
+          question: "**{すみません}**、{少|すこ}し{時間|じかん}いいですか？",
+          questionKo: "**{저기요|すみません}**, {잠시}만 시간 되세요?",
+          answer: "はい、{何|なん}}でしょうか。",
+          answerKo: "네, {무슨} {일|こと}이세요?",
+        }),
+      ],
+    }),
+    { query: "すみません", language: "ja" },
+  );
+  const read = result.ok ? result.draft.groups[0] : undefined;
+  expect(read?.usage).toMatchObject({
+    word: "すみません",
+    say: "",
+    meaning: "실례합니다",
+    note: "부탁하기 전에 씁니다.",
+  });
+  expect(read?.dialogues[0]).toMatchObject({
+    situation: "식당에서 점원을 부르는 손님",
+    question: "**すみません**、{少|すこ}し{時間|じかん}いいですか？",
+    questionKo: "**저기요**, 잠시만 시간 되세요?",
+    answer: "はい、{何|なん}でしょうか。",
+    answerKo: "네, 무슨 일이세요?",
+  });
+});
+
+test.each([
+  ["**{開{あ|あ}けた}**？", undefined, "**열었어**?"],
+  ["**{開|あ|ひら}けた**？", undefined, "**열었어**?"],
+  ["**{開|あ}けた**？", "**{開|あ}けた**？", "저 {みせ|가게} **열었어**?"],
+])("does not guess what an unclear brace means: %s %s %s", (text, read, ko) => {
+  const result = readReply(
+    JSON.stringify({
+      headwords: [rawHeadword({ ...usage, word: "開ける" })],
+      dialogues: [rawDialogue({ ...dialogue, question: text, questionKo: ko })],
+    }),
+    { query: "開ける", language: "ja" },
+  );
+  const pair = result.ok ? result.draft.groups[0]?.dialogues[0] : undefined;
+  expect(pair?.question).toBe(read);
+  expect(pair?.questionKo).toBe(read && ko);
+});
+
 test("auto-marks Japanese questions ending in か。 using the item as a fallback", () => {
   const data = JSON.stringify({
     headwords: [rawHeadword({ ...usage, word: "{約束|やくそく}" })],
