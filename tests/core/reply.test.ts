@@ -109,7 +109,6 @@ test("sorts usages by their numbers and merges new usages into exact known usage
 
 test.each([
   { question: { text: "{何時|なんじ}ですか？", ko: "몇 시예요?" } },
-  { question: { text: "**予約**しました。", ko: "**예약**했습니다." } },
   { answer: { text: "네, 大丈夫です。", ko: "네, 괜찮습니다." } },
   { answer: { text: "はい。", ko: "はい。" } },
   { answer: { text: "", ko: "네." } },
@@ -195,6 +194,25 @@ test.each([
   const pair = result.ok ? result.draft.groups[0]?.dialogues[0] : undefined;
   expect(pair?.question).toBe(read);
   expect(pair?.questionKo).toBe(read && ko);
+});
+
+test("keeps a dialogue that does not start with a question", () => {
+  const result = readReply(
+    JSON.stringify({
+      headwords: [rawHeadword()],
+      dialogues: [
+        rawDialogue({ ...dialogue, question: "I forgot to **charge** it." }),
+      ],
+    }),
+    input,
+  );
+  expect(result).toMatchObject({
+    ok: true,
+    draft: {
+      dropped: 0,
+      groups: [{ dialogues: [{ question: "I forgot to **charge** it." }] }],
+    },
+  });
 });
 
 test("auto-marks Japanese questions ending in か。 using the item as a fallback", () => {

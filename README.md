@@ -5,7 +5,7 @@
 For Korean speakers who learn English or Japanese. Look up a word and get short dialogues that use it the way people really talk. Keep the good ones in your notes, then review them by reading and listening.
 
 - One word, each of its uses on its own: _charge_ as "to bill", as "to recharge" and as "a fee".
-- Every dialogue has a question, an answer, a translation of both, the situation and, for Japanese, furigana.
+- Every dialogue has two lines, usually a question and an answer, a translation of both, the situation and, for Japanese, furigana.
 - What you keep is plain Markdown in your vault. It stays readable without the plugin.
 - You choose the AI: another plugin of yours, or any chat that you copy the request into.
 

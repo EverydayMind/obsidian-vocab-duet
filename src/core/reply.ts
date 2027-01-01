@@ -132,7 +132,6 @@ function checkDialogue(
     hasHangul(question + answer) ||
     !hasHangul(questionKo) ||
     !hasHangul(answerKo) ||
-    !/[?？]|か。$/u.test(question) ||
     ![...q, ...a].some(({ marked }) => marked)
   )
     return null;
