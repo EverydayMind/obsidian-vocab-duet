@@ -1,0 +1,8 @@
+# Keep LF in the repository and on disk, as .editorconfig requires.
+* text=auto eol=lf
+
+*.png binary
+*.zip binary
+
+# Generated files: collapse in GitHub diffs.
+package-lock.json linguist-generated

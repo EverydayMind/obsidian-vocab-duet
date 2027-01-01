@@ -1,0 +1,10 @@
+{
+	"id": "vocab-dialogue",
+	"name": "Vocab Dialogue",
+	"version": "0.1.0",
+	"minAppVersion": "1.8.7",
+	"description": "Make short English and Japanese dialogues for a word with the AI plugin you choose, keep the good ones in your notes, and review them.",
+	"author": "everydaymind",
+	"authorUrl": "https://github.com/everydaymind",
+	"isDesktopOnly": false
+}

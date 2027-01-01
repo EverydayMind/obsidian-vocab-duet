@@ -1,0 +1,35 @@
+{
+  "name": "obsidian-vocab-dialogue",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Make short English and Japanese dialogues for a word with the AI plugin you choose, keep the good ones in your notes, and review them.",
+  "type": "module",
+  "main": "main.js",
+  "license": "MIT",
+  "author": "everydaymind",
+  "scripts": {
+    "dev": "node esbuild.config.mjs",
+    "build": "node esbuild.config.mjs production",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:e2e": "node tests/e2e/run.mjs",
+    "lint": "eslint . --max-warnings 0",
+    "format": "prettier --check src tests",
+    "check": "node scripts/check.mjs",
+    "version": "node version-bump.mjs && git add manifest.json versions.json"
+  },
+  "devDependencies": {
+    "@types/node": "24.6.1",
+    "esbuild": "^0.25.10",
+    "eslint": "9.39.5",
+    "eslint-plugin-obsidianmd": "0.6.0",
+    "obsidian": "1.16.0",
+    "prettier": "^3.6.2",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.79.0",
+    "vitest": "^3.2.4"
+  },
+  "overrides": {
+    "minimatch@>=7.0.0 <11.0.31": "11.0.31"
+  }
+}
