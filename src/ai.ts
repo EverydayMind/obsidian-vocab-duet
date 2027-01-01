@@ -1,4 +1,4 @@
-import type { App } from "obsidian";
+import type { App, TFile } from "obsidian";
 import {
   TEXT_GENERATION_LIMITS,
   type TextGenerationDescription,
@@ -8,6 +8,7 @@ import {
   type TextGenerationResult,
 } from "../contracts/text-generation-v1";
 import { schemaInstruction, type DialogueRequest } from "./core/prompt";
+import { t } from "./i18n";
 import { choose, textOffers, type Offer } from "./plugins";
 
 export interface Connection {
@@ -34,8 +35,22 @@ export async function describe(
       typeof description.connectionFingerprint === "string" &&
       (!description.available || description.connectionFingerprint) &&
       typeof description.capabilities?.jsonSchema === "boolean"
-    )
-      return description;
+    ) {
+      // A copy: what the panel shows is what the request is made for.
+      const { available, modelName, location, connectionFingerprint } =
+        description;
+      const { jsonSchema } = description.capabilities;
+      const reason =
+        typeof description.reason === "string" ? description.reason : undefined;
+      return {
+        available,
+        reason,
+        modelName,
+        location,
+        connectionFingerprint,
+        capabilities: { jsonSchema },
+      };
+    }
   } catch {
     return undefined;
   } finally {
@@ -43,13 +58,11 @@ export async function describe(
   }
 }
 
-export function sourcePaths(
-  selectionPath: string | undefined,
-  knownPaths: readonly string[],
-): string[] {
-  return [
-    ...new Set(selectionPath ? [selectionPath, ...knownPaths] : knownPaths),
-  ];
+export function sourceFiles(
+  selection: TFile | undefined,
+  known: readonly TFile[],
+): TFile[] {
+  return [...new Set(selection ? [selection, ...known] : known)];
 }
 
 let sequence = 0;
@@ -89,18 +102,21 @@ export class Ai {
   async generate(
     connection: Connection,
     input: DialogueRequest,
-    paths: readonly string[],
+    files: readonly TFile[],
   ): Promise<TextGenerationResult> {
     const requestId = `vocab-${Date.now()}-${++sequence}`;
-    const failure = (code: TextGenerationErrorCode): TextGenerationResult => ({
-      ok: false,
-      requestId,
-      code,
-    });
+    const failure = (
+      code: TextGenerationErrorCode,
+      message?: string,
+    ): TextGenerationResult => ({ ok: false, requestId, code, message });
     if (this.active) return failure("BUSY");
     const { offer, description } = connection;
     if (!this.matches(offer)) return failure("CONNECTION_CHANGED");
     if (!description.available) return failure("NOT_CONNECTED");
+    const paths = files.map(({ path }) => path);
+    // Another note can have taken the path of the one the text comes from.
+    if (files.some((file) => this.app.vault.getFileByPath(file.path) !== file))
+      return failure("INVALID_REQUEST", t("missing"));
     const request: TextGenerationRequest = {
       requestId,
       callerPluginId: this.caller,
@@ -120,10 +136,6 @@ export class Ai {
     }
     if (
       paths.length > TEXT_GENERATION_LIMITS.sourcePaths ||
-      paths.some(
-        (path) =>
-          !this.app.vault.getFileByPath(path) || path.split("/").includes(".."),
-      ) ||
       (request.systemPrompt?.length ?? 0) + request.userPrompt.length >
         TEXT_GENERATION_LIMITS.promptChars ||
       (request.responseFormat &&

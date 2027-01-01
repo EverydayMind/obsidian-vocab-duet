@@ -1,3 +1,4 @@
+import type { TFile } from "obsidian";
 import type { DraftRow } from "../core/compare";
 import { compareDraft, groupUsages } from "../core/compare";
 import { cleanQuery, detect, hasHangul } from "../core/languages";
@@ -7,10 +8,10 @@ import { buildRequest, requestAsText } from "../core/prompt";
 import { readReply, type Draft } from "../core/reply";
 import { noteName } from "../core/save-plan";
 import type { Dialogue, LanguageCode, UsageGroup } from "../core/types";
-import { sourcePaths, type Ai, type Connection } from "../ai";
+import { sourceFiles, type Ai, type Connection } from "../ai";
 import { t, type Message } from "../i18n";
 import type { Library, Match } from "../library";
-import type { SavePlan, Saver } from "../save";
+import { movedPath, type SavePlan, type Saver } from "../save";
 import type { SelectedWord } from "../selected-word";
 import type { Settings } from "../settings";
 
@@ -36,7 +37,7 @@ interface RequestInput {
   language: LanguageCode;
   known: UsageGroup[];
   request: ReturnType<typeof buildRequest>;
-  paths: string[];
+  files: TFile[];
 }
 
 export class Controller {
@@ -68,7 +69,7 @@ export class Controller {
   saving = false;
 
   private createdPath?: string;
-  private selectionPath?: string;
+  private selection?: TFile;
   private revision = 0;
   private findRevision = 0;
   private saveRevision = 0;
@@ -136,14 +137,14 @@ export class Controller {
     if (word === this.word) return;
     this.reset();
     this.word = word;
-    this.selectionPath = undefined;
+    this.selection = undefined;
     if (!this.languagePicked) this.language = detect(word, this.language);
     this.notify();
   }
 
-  async useSelected({ text, path }: SelectedWord): Promise<void> {
+  async useSelected({ text, file }: SelectedWord): Promise<void> {
     this.setWord(text);
-    this.selectionPath = path;
+    this.selection = file ?? undefined;
     await this.find();
   }
 
@@ -168,6 +169,13 @@ export class Controller {
     this.currentPath = path;
     if (this.target === "current") void this.refreshPlan();
     else this.notify();
+  }
+
+  renamed(oldPath: string, newPath: string): void {
+    const moved = (path: string) => movedPath(path, oldPath, newPath);
+    this.otherPath = moved(this.otherPath);
+    this.savedPath &&= moved(this.savedPath);
+    this.createdPath &&= moved(this.createdPath);
   }
 
   async refreshConnection(): Promise<void> {
@@ -209,7 +217,7 @@ export class Controller {
         ]
           .filter(Boolean)
           .join("/");
-        this.otherPath = matches[0]?.path ?? "";
+        this.otherPath = matches[0]?.file.path ?? "";
         this.target = this.otherPath ? "other" : "new";
       }
       if (this.draft) {
@@ -217,7 +225,10 @@ export class Controller {
         await this.refreshPlan();
       }
     } catch {
-      if (stillFinding()) this.findState = "failed";
+      if (stillFinding()) {
+        this.findState = "failed";
+        this.matches = [];
+      }
     }
     if (stillFinding()) this.notify();
   }
@@ -253,15 +264,15 @@ export class Controller {
     if (!this.query || this.findState === "loading") return;
     const { query, language } = this;
     const known = this.includeKnown ? this.known : [];
-    const paths = sourcePaths(
-      this.selectionPath,
-      known.length ? this.matches.map(({ path }) => path) : [],
+    const files = sourceFiles(
+      this.selection,
+      known.length ? this.matches.map(({ file }) => file) : [],
     );
     return {
       query,
       language,
       known,
-      paths,
+      files,
       request: buildRequest({ query, language, known, size: this.size }),
     };
   }
@@ -281,6 +292,11 @@ export class Controller {
   async checkAnswer(): Promise<void> {
     const input = this.copyInput ?? this.input();
     if (!input) return;
+    // The person chose this answer; the other one must not replace it later.
+    if (this.running) {
+      this.ai.cancel();
+      this.revision++;
+    }
     await this.accept(this.pasted, input);
     if (this.raw !== undefined) return;
     this.pasteOpen = false;
@@ -300,7 +316,7 @@ export class Controller {
       const result = await this.ai.generate(
         connection,
         input.request,
-        input.paths,
+        input.files,
       );
       if (this.disposed) return;
       if (revision !== this.revision)
@@ -397,9 +413,10 @@ export class Controller {
   }
 
   async selectRow(index: number, selected: boolean): Promise<void> {
-    const row = this.draft?.rows[index];
-    if (!row) return;
-    row.selected = selected;
+    if (!this.draft?.rows[index]) return;
+    this.draft.rows = this.draft.rows.map((row, at) =>
+      at === index ? { ...row, selected } : row,
+    );
     await this.refreshPlan();
   }
 
@@ -459,6 +476,7 @@ export class Controller {
     const plan = this.plan;
     if (!plan || this.saving) return;
     const revision = this.revision;
+    const destination = this.saveRevision;
     this.saving = true;
     this.saveMessage = undefined;
     this.notify();
@@ -470,8 +488,10 @@ export class Controller {
         this.savedPath = result.value;
         if (!plan.file) {
           this.createdPath = result.value;
-          this.target = "other";
-          this.otherPath = result.value;
+          if (destination === this.saveRevision) {
+            this.target = "other";
+            this.otherPath = result.value;
+          }
         }
         await this.find();
       } else if (revision === this.revision) {

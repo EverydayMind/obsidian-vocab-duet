@@ -11,7 +11,7 @@ export function appendSegments(
     const target = marked ? parent.createEl("strong") : parent;
     if (!reading) target.append(text);
     else {
-      const ruby = target.createEl("ruby", { text });
+      const ruby = target.createEl("ruby", { text, cls: "vocab-duet-ruby" });
       ruby.createEl("rt", { text: reading });
     }
   }

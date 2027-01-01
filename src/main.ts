@@ -79,6 +79,7 @@ export default class VocabDuetPlugin extends Plugin {
     ));
     this.register(() => {
       this.disposed = true;
+      library.dispose();
       controller.dispose();
       this.trashModal?.close();
       speech.stop();
@@ -107,6 +108,8 @@ export default class VocabDuetPlugin extends Plugin {
     );
     this.registerEvent(
       vault.on("rename", (file, oldPath) => {
+        saver.renamed(oldPath, file.path);
+        controller.renamed(oldPath, file.path);
         controller.setCurrent(currentNote(app));
         void library
           .renamed(file, oldPath)
@@ -157,7 +160,7 @@ export default class VocabDuetPlugin extends Plugin {
     });
     this.registerEvent(
       workspace.on("editor-menu", (menu, editor, info) => {
-        const word = editorWord(editor, info.file?.path);
+        const word = editorWord(editor, info.file);
         if (word)
           menu.addItem((item) =>
             item

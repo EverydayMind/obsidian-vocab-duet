@@ -120,7 +120,7 @@ export class Speech {
       }
       if (line) {
         for (const [id, key] of previous.ids) {
-          if (key === line.key && previous.handle?.skipTo(id)) return;
+          if (key === line.key && this.skip(previous, id)) return;
         }
       }
     }
@@ -146,15 +146,27 @@ export class Speech {
       else {
         this.active = undefined;
         // With NO_VOICE the message is the language code, not a sentence.
-        new Notice(
-          (result.code !== "NO_VOICE" && result.message) ||
-            t(errors[result.code]),
+        this.tell(
+          result.code === "NO_VOICE" ? undefined : result.message,
+          errors[result.code],
         );
       }
     } catch {
       this.active = undefined;
       new Notice(t("speechInvalid"));
     }
+  }
+
+  private skip({ handle }: Active, id: string): boolean {
+    try {
+      return !!handle?.skipTo(id);
+    } catch {
+      return false;
+    }
+  }
+
+  private tell(message: unknown, otherwise: Message): void {
+    new Notice(typeof message === "string" && message ? message : t(otherwise));
   }
 
   private event(active: Active, event: SpeechPlaybackEvent): void {
@@ -165,9 +177,9 @@ export class Speech {
     } else {
       this.active = undefined;
       if (event.type === "failed")
-        new Notice(
-          event.message ||
-            t(event.code === "TIMEOUT" ? "speechTimeout" : event.code),
+        this.tell(
+          event.message,
+          event.code === "TIMEOUT" ? "speechTimeout" : "VOICE_FAILED",
         );
     }
     this.updateHighlights();

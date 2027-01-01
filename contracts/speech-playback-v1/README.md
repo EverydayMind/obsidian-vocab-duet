@@ -18,6 +18,7 @@ One Obsidian plugin (the caller) asks another (the provider) to read lines aloud
 - `play()` checks all items before it starts. An unknown `startItemId`, two items with the same `id`, an empty list or a value outside `SPEECH_PLAYBACK_LIMITS` is `INVALID_REQUEST`. One language without a voice is `NO_VOICE`, with the language in `message`.
 - Events come after `play()` has returned, in order. An item that is skipped gets no `item-end`. The last event is `finished`, `stopped` or `failed`, exactly one of them, and nothing comes after it.
 - A caller toggles by itself: if its own playback is running and the person presses the same button again, it calls `handle.stop()`.
+- The caller tells the person about a result that is not `ok` and about `failed`. Their `message`, if there is one, is written for the person, except with `NO_VOICE`. The provider shows nothing itself.
 - An exception in `onEvent` does not disturb the playback.
 
 ## Voices and privacy

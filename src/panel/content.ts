@@ -179,10 +179,10 @@ export function drawSaved(
   );
   for (const { usage } of controller.known) {
     const group = parent.createDiv({ cls: "vocab-duet-usage" });
-    const related = controller.matches.flatMap(({ path, blocks }) =>
+    const related = controller.matches.flatMap(({ file, blocks }) =>
       blocks
         .filter((block) => block.usage && sameUsage(block.usage, usage))
-        .map((block) => ({ path, block })),
+        .map((block) => ({ path: file.path, block })),
     );
     const firstPath = related[0]?.path;
     heading(group, usage, controller.language, firstPath, speech);
@@ -265,7 +265,10 @@ export function drawDraft(
         });
         action(card, t("cancel"), () => controller.cancelEdit());
       } else {
-        action(card, t("edit"), () => controller.startEdit(index));
+        action(card, t("edit"), () => {
+          controller.startEdit(index);
+          parent.querySelector("textarea")?.focus();
+        });
       }
     }
   }

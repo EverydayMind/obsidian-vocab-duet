@@ -46,19 +46,28 @@ class ChooseNote extends FuzzySuggestModal<TFile> {
 
 const focusable = "button, input, select, textarea, summary, a, [tabindex]";
 
+function sameControl(a: Element, b: Element): boolean {
+  return (
+    a.tagName === b.tagName &&
+    a.textContent === b.textContent &&
+    ["aria-label", "type", "value"].every(
+      (name) => a.getAttribute(name) === b.getAttribute(name),
+    )
+  );
+}
+
 /** Drawing replaces the controls, so the one in use gets its focus back. */
 function keepFocus(panel: HTMLElement, draw: () => void): void {
   const active = panel.ownerDocument.activeElement;
   const section = panel.contains(active) ? active?.closest("section") : null;
-  const list = () => [
-    ...(section?.querySelectorAll<HTMLElement>(focusable) ?? []),
-  ];
-  const index = list().findIndex((element) => element === active);
+  const same = () =>
+    [...(section?.querySelectorAll<HTMLElement>(focusable) ?? [])].filter(
+      (element) => active && sameControl(element, active),
+    );
+  const index = same().findIndex((element) => element === active);
   draw();
-  if (index < 0 || active?.isConnected) return;
-  const next = list()[index];
-  if (next && (next.tagName === active?.tagName || next.matches("textarea")))
-    next.focus({ preventScroll: true });
+  if (index >= 0 && !active?.isConnected)
+    same()[index]?.focus({ preventScroll: true });
 }
 
 let panelCount = 0;
@@ -134,17 +143,28 @@ export class PanelView extends ItemView {
 
     const addLink = (parent: HTMLElement, note: string) =>
       this.link(parent, note);
+    const drawn = new Map<HTMLElement, unknown[]>();
+    /** Drawing takes the text that is typed in a field, so only if needed. */
+    const stale = (parent: HTMLElement, ...values: unknown[]) => {
+      const before = drawn.get(parent);
+      drawn.set(parent, values);
+      return !before || values.some((value, index) => value !== before[index]);
+    };
     const draw = () => {
       const control = this.controller;
       if (word.value !== control.word) word.value = control.word;
       language.value = control.language;
       problem.setText(control.queryProblem ? t(control.queryProblem) : "");
-      drawSaved(saved, control, this.speech, addLink);
+      if (stale(saved, control.findState, control.matches, control.language))
+        drawSaved(saved, control, this.speech, addLink);
       this.drawRequest(requestOptions);
       request.hidden = !control.query && !control.running;
       pasteArea.hidden = !control.pasteOpen || !control.query;
       if (paste.value !== control.pasted) paste.value = control.pasted;
-      drawDraft(draft, control, this.speech);
+      const { raw, editing } = control;
+      const rows = control.draft?.rows;
+      if (stale(draft, rows, raw, editing, editing?.problem))
+        drawDraft(draft, control, this.speech);
       save.hidden = !control.draft?.rows.length && !control.savedPath;
       this.drawTargets(targets);
       pathField.hidden = control.target !== "new";

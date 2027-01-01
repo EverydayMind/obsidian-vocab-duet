@@ -25,15 +25,7 @@ export class TFolder {
   constructor(public path: string) {}
 }
 export class MarkdownView {
-  readonly changes: { text: string; from: number; to: number }[] = [];
-  readonly editor = {
-    getValue: () => this.buffer,
-    offsetToPos: (offset: number) => offset,
-    replaceRange: (text: string, from: number, to = from) => {
-      this.changes.push({ text, from, to });
-      this.buffer = this.buffer.slice(0, from) + text + this.buffer.slice(to);
-    },
-  };
+  readonly editor = { getValue: () => this.buffer };
 
   constructor(
     public file: TFile,

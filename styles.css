@@ -91,13 +91,8 @@ button.vocab-duet-play {
   background-color: var(--text-highlight-bg);
 }
 
-.vocab-duet-hide-readings
-  :is(
-    .vocab-duet-panel,
-    [data-callout="vocab-en-v1"],
-    [data-callout="vocab-ja-v1"]
-  )
-  :is(rt, rp, .vocab-duet-reading) {
+.vocab-duet-hide-readings .vocab-duet-ruby rt,
+.vocab-duet-hide-readings .vocab-duet-reading {
   display: none;
 }
 
@@ -126,4 +121,9 @@ button.vocab-duet-play {
 
 .is-mobile button.vocab-duet-play {
   min-width: 44px;
+}
+
+.is-mobile .vocab-duet-choice {
+  min-width: 44px;
+  min-height: 44px;
 }

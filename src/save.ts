@@ -19,14 +19,6 @@ const storageKey = "vocab-duet-last-save";
 const lf = (text: string) => text.replace(/\r\n/gu, "\n");
 const caseKey = (path: string) => path.toLowerCase();
 
-function editorOffset(text: string, length: number): number {
-  let offset = 0;
-  for (let count = 0; count < length; count++) {
-    offset += text.startsWith("\r\n", offset) ? 2 : 1;
-  }
-  return offset;
-}
-
 export interface SavePlan {
   path: string;
   file: TFile | null;
@@ -40,6 +32,17 @@ export type Outcome<T> =
 const success = <T>(value: T): Outcome<T> => ({ ok: true, value });
 const failure = (problem: Message): Outcome<never> => ({ ok: false, problem });
 class Conflict extends Error {}
+
+/** Where a note is after it, or a folder above it, got another path. */
+export function movedPath(
+  path: string,
+  oldPath: string,
+  newPath: string,
+): string {
+  return path === oldPath || path.startsWith(oldPath + "/")
+    ? newPath + path.slice(oldPath.length)
+    : path;
+}
 
 export class Saver {
   private busy = false;
@@ -135,66 +138,40 @@ export class Saver {
     return views;
   }
 
+  /**
+   * Writes `after` if the note is still what the preview showed: in the vault
+   * and in every editor. One way for open and closed notes: an edit through an
+   * editor is written later, and a sync program can be faster.
+   */
   private async change(
     file: TFile,
     path: string,
     before: string,
     after: string,
-    append: boolean,
     diskBefore = before,
   ): Promise<string> {
     const { vault } = this.app;
-    const current = await vault.read(file);
-    if (vault.getFileByPath(path) !== file) throw new Conflict();
-    const editors = this.editors(file);
-    const [view] = editors;
-    if (view) {
-      if (current !== diskBefore && lf(current) !== lf(before))
-        throw new Conflict();
-      if (editors.some(({ editor }) => lf(editor.getValue()) !== lf(before))) {
-        // Flush only an unambiguous editor so the next preview can reflect its text.
-        if (append && editors.length === 1) await view.save();
-        throw new Conflict();
-      }
-      await view.save();
-      const flushed = await vault.read(file);
-      const buffer = view.editor.getValue();
-      const loaded = this.editors(file);
+    const check = () => {
       if (
         vault.getFileByPath(path) !== file ||
-        view.file !== file ||
-        !loaded.includes(view) ||
-        loaded.some(({ editor }) => lf(editor.getValue()) !== lf(before)) ||
-        lf(flushed) !== lf(before) ||
-        lf(buffer) !== lf(before)
+        this.editors(file).some(
+          ({ editor }) => lf(editor.getValue()) !== lf(before),
+        )
       )
         throw new Conflict();
-      const end = view.editor.offsetToPos(buffer.length);
-      if (append) view.editor.replaceRange(lf(after.slice(before.length)), end);
-      else
-        view.editor.replaceRange(
-          "",
-          view.editor.offsetToPos(editorOffset(buffer, lf(after).length)),
-          end,
-        );
-      await view.save();
-    } else {
-      if (current !== before) throw new Conflict();
-      await vault.process(file, (text) => {
-        if (
-          vault.getFileByPath(path) !== file ||
-          text !== before ||
-          this.editors(file).length
-        )
-          throw new Conflict();
-        return after;
-      });
-    }
+    };
+    const disk = await vault.read(file);
+    check();
+    if (disk !== diskBefore) throw new Conflict();
+    // The preview showed text that Obsidian has not written yet.
+    if (disk !== before) await this.editors(file)[0]?.save();
+    await vault.process(file, (text) => {
+      check();
+      if (text !== before) throw new Conflict();
+      return after;
+    });
     const written = await vault.read(file);
-    if (
-      (view ? lf(written) !== lf(after) : written !== after) ||
-      file.path !== path
-    )
+    if (written !== after || file.path !== path)
       throw new Error("Write verification failed");
     return written;
   }
@@ -212,11 +189,10 @@ export class Saver {
   }
 
   private async writeProblem(
-    path: string,
+    file: TFile | null,
     addition: string,
   ): Promise<Outcome<never>> {
     try {
-      const file = this.app.vault.getFileByPath(path);
       const present =
         !!file &&
         lf(await this.app.vault.read(file)).includes(lf(addition).trim());
@@ -238,7 +214,6 @@ export class Saver {
           path,
           before,
           before + addition,
-          true,
           diskBefore ?? before,
         );
       } else {
@@ -259,10 +234,21 @@ export class Saver {
     } catch (error) {
       return error instanceof Conflict
         ? failure("changed")
-        : await this.writeProblem(path, addition);
+        : await this.writeProblem(
+            file ?? this.app.vault.getFileByPath(path),
+            addition,
+          );
     } finally {
       this.busy = false;
     }
+  }
+
+  /** The last save can still be undone after its note was renamed. */
+  renamed(oldPath: string, newPath: string): void {
+    const record = this.lastSave();
+    const path = record && movedPath(record.path, oldPath, newPath);
+    if (path && path !== record.path)
+      this.app.saveLocalStorage(storageKey, { ...record, path });
   }
 
   private lastSave(): SaveRecord | undefined {
@@ -286,13 +272,13 @@ export class Saver {
   async undo(): Promise<Outcome<string | null>> {
     if (this.busy) return failure("saveBusy");
     this.busy = true;
-    let path = "";
+    let file: TFile | null = null;
     let removed = "";
     try {
       const record = this.lastSave();
       if (!record) return failure("noUndo");
-      path = record.path;
-      const file = this.app.vault.getFileByPath(path);
+      const path = record.path;
+      file = this.app.vault.getFileByPath(path);
       const current = file ? await this.app.vault.read(file) : null;
       const state = undoState(record, current);
       if (!file || current === null || state.state === "missing")
@@ -321,14 +307,14 @@ export class Saver {
         if (this.app.vault.getFileByPath(path))
           throw new Error("Trash verification failed");
       } else {
-        await this.change(file, path, current, state.text, false);
+        await this.change(file, path, current, state.text);
       }
       this.app.saveLocalStorage(storageKey, null);
       return success(path);
     } catch (error) {
       return error instanceof Conflict
         ? failure("undoChanged")
-        : await this.writeProblem(path, removed);
+        : await this.writeProblem(file, removed);
     } finally {
       this.busy = false;
     }

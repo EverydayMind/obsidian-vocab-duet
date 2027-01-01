@@ -2,13 +2,15 @@ import {
   MarkdownView,
   type App,
   type Editor,
+  type TFile,
   type WorkspaceLeaf,
 } from "obsidian";
 import { cleanQuery } from "./core/languages";
 
 export interface SelectedWord {
   text: string;
-  path?: string;
+  /** The note it comes from. Its path can change before it is sent. */
+  file?: TFile | null;
 }
 
 export function currentNote(app: App): string {
@@ -18,10 +20,10 @@ export function currentNote(app: App): string {
 
 export function editorWord(
   editor: Editor,
-  path?: string,
+  file?: TFile | null,
 ): SelectedWord | undefined {
   const text = editor.getSelection();
-  return cleanQuery(text).ok ? { text, path } : undefined;
+  return cleanQuery(text).ok ? { text, file } : undefined;
 }
 
 export function markdownLeaf(
@@ -75,7 +77,7 @@ export class SelectedWords {
           .forEach((element) => element.remove());
         const text = fragment.textContent ?? "";
         if (cleanQuery(text).ok && !origin.closest("rt, rp, button")) {
-          this.recent.set(doc, { text, path: view.file?.path });
+          this.recent.set(doc, { text, file: view.file });
           return;
         }
       }
@@ -94,7 +96,7 @@ export class SelectedWords {
   get(doc: Document): SelectedWord | undefined {
     const view = this.app.workspace.getActiveViewOfType(MarkdownView);
     if (view?.getMode() === "source") {
-      const selected = editorWord(view.editor, view.file?.path);
+      const selected = editorWord(view.editor, view.file);
       if (selected) return selected;
     }
     const selection = doc.getSelection();

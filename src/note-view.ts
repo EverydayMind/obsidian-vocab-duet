@@ -57,7 +57,7 @@ function rubies(element: HTMLElement, restore: (() => void)[]): void {
     if (
       !parent ||
       (parent.closest("li") && parent.closest("li") !== element) ||
-      parent.closest("ruby, button") ||
+      parent.closest("ruby, button, code, pre") ||
       !node.textContent?.includes("{")
     )
       continue;

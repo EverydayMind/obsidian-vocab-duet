@@ -5,7 +5,7 @@ import type { LanguageCode } from "./core/types";
 import type { Settings } from "./settings";
 
 export interface Match {
-  path: string;
+  file: TFile;
   blocks: SavedBlock[];
 }
 interface Cached {
@@ -16,12 +16,17 @@ interface Cached {
 
 export class Library {
   private cache = new Map<string, Cached>();
+  private disposed = false;
 
   constructor(
     private app: App,
     private settings: Settings,
     private persist: () => Promise<void>,
   ) {}
+
+  dispose(): void {
+    this.disposed = true;
+  }
 
   invalidate(path: string): void {
     this.cache.delete(path);
@@ -66,13 +71,21 @@ export class Library {
     const key = queryKey(query);
     const matches: Match[] = [];
     for (const file of files) {
-      const blocks = (await this.blocks(file)).filter(
+      let saved: SavedBlock[];
+      try {
+        saved = await this.blocks(file);
+      } catch (error) {
+        // A note that was deleted in the meantime has nothing saved.
+        if (vault.getFileByPath(file.path) !== file) continue;
+        throw error;
+      }
+      const blocks = saved.filter(
         (block) =>
           block.language === language &&
           block.usage &&
           (queryKey(block.query) === key || queryKey(block.usage.word) === key),
       );
-      if (blocks.length) matches.push({ path: file.path, blocks });
+      if (blocks.length) matches.push({ file, blocks });
     }
     return matches;
   }
@@ -138,6 +151,7 @@ export class Library {
       await new Promise<void>((resolve) => {
         window.setTimeout(resolve, 0);
       });
+      if (this.disposed) return;
     }
     await this.persist();
   }

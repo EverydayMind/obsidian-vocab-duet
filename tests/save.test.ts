@@ -41,17 +41,19 @@ test("plans and appends with CRLF and undoes without normalizing a closed note",
   expect(readContent(file)).toBe(before);
 });
 
-test("flushes unsaved edits and refuses a stale preview without appending", async () => {
+test("refuses a stale preview and shows the typed text in the next one", async () => {
   const { saver, create, open, readContent, process } = fixture();
   const file = create("note.md", "Before");
   const plan = await planned(saver, file.path);
-  const view = open(file, "Edited in a second window");
+  open(file, "Edited in a second window");
   expect(await saver.save(plan)).toMatchObject({
     problem: "changed",
   });
-  expect(readContent(file)).toBe("Edited in a second window");
-  expect(view.changes).toHaveLength(0);
+  expect(readContent(file)).toBe("Before");
   expect(process).not.toHaveBeenCalled();
+  expect((await planned(saver, file.path)).before).toBe(
+    "Edited in a second window",
+  );
 });
 
 test("previews unsaved text already in the editor and keeps it on undo", async () => {
@@ -65,22 +67,40 @@ test("previews unsaved text already in the editor and keeps it on undo", async (
   expect(readContent(file)).toBe("Pending edit");
 });
 
-test("finds a loaded editor in another window, ignores a deferred leaf, and uses one edit for save and undo", async () => {
-  const { saver, create, open, readContent, process } = fixture();
-  const file = create("note.md", "First\r\nLast");
+test("writes an open Windows note as the preview shows it, in every window", async () => {
+  const { saver, create, open, readContent } = fixture();
+  const before = "First\r\nLast";
+  const file = create("note.md", before);
   const deferred = open(file, "Old content", true);
-  const secondWindow = open(file);
+  const windows = [open(file), open(file)];
   const plan = await planned(saver, file.path);
   expect(await saver.save(plan)).toMatchObject({ ok: true });
-  expect(secondWindow.changes).toHaveLength(1);
-  expect(readContent(file)).toBe(
-    (plan.before + plan.addition).replaceAll("\r\n", "\n"),
-  );
+  expect(readContent(file)).toBe(before + plan.addition);
+  for (const { buffer } of windows)
+    expect(buffer).toBe((before + plan.addition).replaceAll("\r\n", "\n"));
+  expect(deferred.buffer).toBe("Old content");
   expect(await saver.undo()).toMatchObject({ ok: true });
-  expect(secondWindow.changes).toHaveLength(2);
-  expect(deferred.changes).toHaveLength(0);
-  expect(process).not.toHaveBeenCalled();
-  expect(readContent(file)).toBe("First\nLast");
+  expect(readContent(file)).toBe(before);
+});
+
+test("refuses when an editor is opened or changed in the last moment", async () => {
+  const { saver, create, open, readContent, state } = fixture();
+  const file = create("note.md", "Before");
+  const plan = await planned(saver, file.path);
+  state.beforeProcess = () => open(file, "Typed just now");
+  expect(await saver.save(plan)).toMatchObject({ problem: "changed" });
+  expect(readContent(file)).toBe("Before");
+});
+
+test("undoes the last save of a note that was renamed since", async () => {
+  const { saver, create, rename, readContent } = fixture();
+  const file = create("Words/note.md", "Before");
+  await saver.save(await planned(saver, file.path));
+  rename("Words", "Language");
+  saver.renamed("Words", "Language");
+  create("Words/note.md", readContent(file));
+  expect(await saver.undo()).toEqual({ ok: true, value: "Language/note.md" });
+  expect(readContent(file)).toBe("Before");
 });
 
 test("a deferred-only note uses process", async () => {
@@ -91,7 +111,7 @@ test("a deferred-only note uses process", async () => {
     ok: true,
   });
   expect(process).toHaveBeenCalledOnce();
-  expect(deferred.changes).toHaveLength(0);
+  expect(deferred.buffer).toBe("Stale");
 });
 
 test.each([

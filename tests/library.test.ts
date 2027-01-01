@@ -55,7 +55,7 @@ test("finds lazily by title and headword, caching per path and mtime", async () 
   const library = new Library(vault.app, settings, vi.fn());
   expect(vault.read).not.toHaveBeenCalled();
   expect(
-    (await library.find("en", " CHARGE ")).map(({ path }) => path),
+    (await library.find("en", " CHARGE ")).map(({ file }) => file.path),
   ).toEqual([internal.path, "reference.md"]);
   expect(await library.find("ja", "charge")).toEqual([]);
   expect(await library.find("en", "요금")).toHaveLength(2);
@@ -90,6 +90,20 @@ test("follows file and folder renames and removes deleted paths", async () => {
   expect(settings.folder).toBe("Words");
   expect(settings.notes).toEqual([]);
   expect(persist).toHaveBeenCalledTimes(4);
+});
+
+test("skips a note that is deleted during the search", async () => {
+  const vault = fakeVault();
+  const gone = vault.create("Vocabulary/a.md", block);
+  const kept = vault.create("Vocabulary/b.md", block);
+  const library = new Library(vault.app, readSettings({}), vi.fn());
+  vault.read.mockImplementationOnce(async () => {
+    vault.remove(gone.path);
+    throw new Error("File missing");
+  });
+  expect(
+    (await library.find("en", "charge")).map(({ file }) => file.path),
+  ).toEqual([kept.path]);
 });
 
 test("does not read a note of the whole vault that has no callout", async () => {

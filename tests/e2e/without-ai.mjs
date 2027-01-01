@@ -130,6 +130,19 @@ await suite(
     "adds to the open note and keeps what is there": async (app) => {
       await app.open("diary.md", { mode: "source", wait: ".cm-content" });
       const before = await app.read("diary.md");
+      const cursor = () =>
+        app.run(() => {
+          const { view } = window.app.workspace
+            .getLeavesOfType("markdown")
+            .find((l) => l.view.file?.path === "diary.md");
+          return view.editor.getCursor();
+        });
+      await app.run(() =>
+        window.app.workspace
+          .getLeavesOfType("markdown")[0]
+          .view.editor.setCursor({ line: 2, ch: 3 }),
+      );
+      const place = await cursor();
       await find(app, "charge");
       await paste(app, CHARGE);
       await choose(app, "current");
@@ -148,11 +161,13 @@ await suite(
         ),
         after,
       );
+      equal(await cursor(), place, "cursor after the save");
       await button(app, "Undo");
       await app.until(
         async (b) => (await window.app.vault.adapter.read("diary.md")) === b,
         [before],
       );
+      equal(await cursor(), place, "cursor after the undo");
     },
 
     "does not undo after the note was edited": async (app) => {
@@ -171,8 +186,14 @@ await suite(
       });
       const edited = await app.read("diary.md");
       await button(app, "Undo");
-      await sleep(400);
+      await app.until(() => !!document.querySelector(".notice"));
       equal(await app.read("diary.md"), edited);
+      // The notice slides over the panel, where the next case presses.
+      await app.until(() => {
+        const notice = document.querySelector(".notice");
+        notice?.click();
+        return !notice;
+      });
     },
 
     "a note that changed after the preview is not written": async (app) => {

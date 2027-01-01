@@ -1,6 +1,11 @@
-import type { App } from "obsidian";
+import type { App, TFile as VaultFile } from "obsidian";
 import { vi } from "vitest";
 import { MarkdownView, TFile, TFolder } from "./obsidian-stub";
+
+/** The stub has only the fields that the plugin reads. */
+export function asFile(file: TFile): VaultFile {
+  return file as unknown as VaultFile;
+}
 
 export function fakeVault() {
   const entries = new Map<string, TFile | TFolder>();
@@ -62,8 +67,13 @@ export function fakeVault() {
   const process = vi.fn(
     async (file: TFile, transform: (text: string) => string) => {
       state.beforeProcess?.(file);
+      const before = readContent(file).replace(/\r\n/gu, "\n");
       const text = transform(readContent(file));
       writeNote(file, text);
+      // Obsidian loads the new text into every editor without unsaved changes.
+      for (const { view, isDeferred } of leaves)
+        if (!isDeferred && view.file === file && view.buffer === before)
+          view.buffer = text.replace(/\r\n/gu, "\n");
       state.afterWrite?.(file);
       return text;
     },

@@ -6,11 +6,11 @@ import {
   type TextGenerationProviderV1,
   type TextGenerationResult,
 } from "../contracts/text-generation-v1";
-import { Ai, describe, sourcePaths } from "../src/ai";
+import { Ai, describe, sourceFiles } from "../src/ai";
 import { buildRequest } from "../src/core/prompt";
 import { t } from "../src/i18n";
 import { textOffers } from "../src/plugins";
-import { fakeVault } from "./fake-vault";
+import { asFile, fakeVault } from "./fake-vault";
 
 const input = buildRequest({ language: "en", query: "charge", size: "quick" });
 const info: TextGenerationDescription = {
@@ -136,10 +136,10 @@ test.each(codes)(
 
 test("uses native schema or explicit instructions and includes only the relevant source paths", async () => {
   const { ai, connection, text, create } = await fixture();
-  create("selection.md", "");
-  create("known.md", "");
-  const paths = sourcePaths("selection.md", ["known.md", "selection.md"]);
-  await ai.generate(connection, input, paths);
+  const selection = asFile(create("selection.md", ""));
+  const known = asFile(create("known.md", ""));
+  const files = sourceFiles(selection, [known, selection]);
+  await ai.generate(connection, input, files);
   expect(text.generateText.mock.calls[0]?.[0]).toMatchObject({
     sourcePaths: ["selection.md", "known.md"],
     responseFormat: {
@@ -157,11 +157,41 @@ test("uses native schema or explicit instructions and includes only the relevant
   });
   const noSchema = await ai.connection();
   if (!noSchema) throw new Error("No connection");
-  await ai.generate(noSchema, input, sourcePaths(undefined, []));
+  await ai.generate(noSchema, input, sourceFiles(undefined, []));
   const sent = text.generateText.mock.calls[1]?.[0];
   expect(sent?.sourcePaths).toEqual([]);
   expect(sent?.responseFormat).toBeUndefined();
   expect(sent?.systemPrompt).toContain("Return only a JSON object");
+});
+
+test("names a source note by where it is now, and refuses one that is gone", async () => {
+  const { ai, connection, text, create, rename, remove } = await fixture();
+  const note = create("note.md", "");
+  rename("note.md", "Private/note.md");
+  create("note.md", "Another note");
+  await ai.generate(connection, input, [asFile(note)]);
+  expect(text.generateText.mock.calls[0]?.[0].sourcePaths).toEqual([
+    "Private/note.md",
+  ]);
+  remove("Private/note.md");
+  expect(await ai.generate(connection, input, [asFile(note)])).toMatchObject({
+    code: "INVALID_REQUEST",
+  });
+  expect(text.generateText).toHaveBeenCalledOnce();
+});
+
+test("keeps the description that was shown, even if the provider changes its object", async () => {
+  const shown = { ...info };
+  const text = provider();
+  text.describe.mockResolvedValue(shown);
+  const description = await describe({
+    id: "a",
+    name: "A",
+    instance: {},
+    provider: text,
+  });
+  shown.connectionFingerprint = "other";
+  expect(description?.connectionFingerprint).toBe("one");
 });
 
 test("refuses a disappeared choice even with exactly one other provider", async () => {
