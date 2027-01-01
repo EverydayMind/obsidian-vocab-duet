@@ -35,7 +35,7 @@ Listening needs a speech plugin, such as [Selection Aloud](https://github.com/ev
 
 ### Which AI plugins work
 
-The ones that offer [`text-generation-v1`](contracts/text-generation-v1/README.md). The plugin finds them by itself and lists them in its settings. The AI plugin keeps the login, the key and the model, and asks you before it sends anything.
+The ones that offer [`text-generation-v1`](contracts/text-generation-v1/README.md). One of them is [Verbex](https://github.com/everydaymind/obsidian-verbex) from version 0.20.0 (desktop only), which shows you every request and asks before it sends it. The plugin finds them by itself and lists them in its settings. The login, the key and the model stay with the AI plugin.
 
 If you have none, copy and paste works with every AI service.
 

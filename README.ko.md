@@ -35,7 +35,7 @@ Obsidian 1.8.7 이상이 필요합니다.
 
 ### 쓸 수 있는 AI 플러그인
 
-[`text-generation-v1`](contracts/text-generation-v1/README.md)을 제공하는 플러그인입니다. 설치되어 켜져 있으면 저절로 찾아 설정에 보여 줍니다. 로그인, 키, 모델은 AI 플러그인이 맡고, 보내기 전에 그 플러그인이 확인을 받습니다.
+[`text-generation-v1`](contracts/text-generation-v1/README.md)을 제공하는 플러그인입니다. 예를 들어 [Verbex](https://github.com/everydaymind/obsidian-verbex) 0.20.0부터(데스크톱 전용) 쓸 수 있으며, Verbex는 요청마다 내용을 보여 주고 확인을 받은 뒤에 보냅니다. 설치되어 켜져 있으면 저절로 찾아 설정에 보여 줍니다. 로그인, 키, 모델은 AI 플러그인이 맡습니다.
 
 그런 플러그인이 없으면 복사와 붙여넣기로 모든 AI 서비스를 쓸 수 있습니다.
 
