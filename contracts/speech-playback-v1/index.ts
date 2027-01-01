@@ -38,11 +38,7 @@ export interface SpeechPlaybackDescription {
 }
 
 export type SpeechVoiceHint =
-  | "female"
-  | "male"
-  | "female2"
-  | "male2"
-  | "neutral";
+  "female" | "male" | "female2" | "male2" | "neutral";
 
 export interface SpeechItem {
   /** Unique in this call. Comes back in the events. */

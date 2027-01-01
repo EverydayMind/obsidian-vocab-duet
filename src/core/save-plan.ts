@@ -4,7 +4,7 @@ export function noteName(query: string): string {
     query.replace(/[\\/:*?"<>|#^[\]\p{Cc}]/gu, " ").replace(/\s+/gu, " "),
   );
   let short = trim([...name].slice(0, 80).join(""));
-  if (/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9]) *(?:\.|$)/iu.test(short)) {
+  if (/^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³]) *(?:\.|$)/iu.test(short)) {
     const dot = short.indexOf(".");
     short =
       dot < 0

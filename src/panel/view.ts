@@ -1,0 +1,323 @@
+import {
+  FuzzySuggestModal,
+  ItemView,
+  Notice,
+  type App,
+  type TFile,
+  type WorkspaceLeaf,
+} from "obsidian";
+import { pluginName, saveLabel, t } from "../i18n";
+import { currentNote } from "../selected-word";
+import type { Speech } from "../speech";
+import {
+  action,
+  check,
+  clipboardButton,
+  currentLabel,
+  drawDraft,
+  drawSaved,
+  labeled,
+} from "./content";
+import type { Controller, Target } from "./controller";
+
+export const viewType = "vocab-duet";
+
+class ChooseNote extends FuzzySuggestModal<TFile> {
+  constructor(
+    app: App,
+    private choose: (path: string) => void,
+  ) {
+    super(app);
+    this.setPlaceholder(t("chooseNote"));
+  }
+
+  override getItems(): TFile[] {
+    return this.app.vault.getMarkdownFiles();
+  }
+
+  override getItemText(file: TFile): string {
+    return file.path;
+  }
+
+  override onChooseItem(file: TFile): void {
+    this.choose(file.path);
+  }
+}
+
+const focusable = "button, input, select, textarea, summary, a, [tabindex]";
+
+/** Drawing replaces the controls, so the one in use gets its focus back. */
+function keepFocus(panel: HTMLElement, draw: () => void): void {
+  const active = panel.ownerDocument.activeElement;
+  const section = panel.contains(active) ? active?.closest("section") : null;
+  const list = () => [
+    ...(section?.querySelectorAll<HTMLElement>(focusable) ?? []),
+  ];
+  const index = list().findIndex((element) => element === active);
+  draw();
+  if (index < 0 || active?.isConnected) return;
+  const next = list()[index];
+  if (next && (next.tagName === active?.tagName || next.matches("textarea")))
+    next.focus({ preventScroll: true });
+}
+
+let panelCount = 0;
+export class PanelView extends ItemView {
+  private unsubscribe?: () => void;
+  private chooser?: ChooseNote;
+  private radioName = `vocab-duet-target-${++panelCount}`;
+
+  constructor(
+    leaf: WorkspaceLeaf,
+    private controller: Controller,
+    private speech: Speech,
+  ) {
+    super(leaf);
+  }
+
+  override getViewType(): string {
+    return viewType;
+  }
+  override getDisplayText(): string {
+    return pluginName;
+  }
+  override getIcon(): string {
+    return "languages";
+  }
+
+  override async onOpen(): Promise<void> {
+    this.contentEl.empty();
+    const panel = this.contentEl.createDiv({ cls: "vocab-duet-panel" });
+    const section = (name: string) =>
+      panel.createEl("section", { cls: `vocab-duet-${name}` });
+    const search = section("search");
+    const word = labeled(search, t("word")).createEl("input", { type: "text" });
+    const problem = search.createDiv({ attr: { role: "status" } });
+    const language = labeled(search, t("language")).createEl("select");
+    for (const code of ["en", "ja"] as const)
+      language.createEl("option", { value: code, text: t(code) });
+    const find = () => {
+      void this.controller.find();
+      void this.controller.refreshConnection();
+    };
+    word.addEventListener("input", () => this.controller.setWord(word.value));
+    word.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" && !event.isComposing) {
+        event.preventDefault();
+        find();
+      }
+    });
+    language.addEventListener("change", () => {
+      void this.controller.setLanguage(language.value === "ja" ? "ja" : "en");
+    });
+    action(search, t("find"), find);
+    const saved = section("saved");
+    const request = section("request");
+    const requestOptions = request.createDiv();
+    const pasteArea = request.createDiv();
+    const paste = labeled(pasteArea, t("paste")).createEl("textarea");
+    paste.addEventListener("input", () => {
+      this.controller.pasted = paste.value;
+    });
+    action(pasteArea, t("check"), () => {
+      void this.controller.checkAnswer();
+    });
+    const draft = section("draft");
+    const save = section("save");
+    const targets = save.createDiv();
+    const pathField = labeled(save, t("newPath"));
+    const path = pathField.createEl("input", { type: "text" });
+    path.addEventListener("input", () => {
+      void this.controller.setNewPath(path.value);
+    });
+    const preview = save.createDiv();
+
+    const addLink = (parent: HTMLElement, note: string) =>
+      this.link(parent, note);
+    const draw = () => {
+      const control = this.controller;
+      if (word.value !== control.word) word.value = control.word;
+      language.value = control.language;
+      problem.setText(control.queryProblem ? t(control.queryProblem) : "");
+      drawSaved(saved, control, this.speech, addLink);
+      this.drawRequest(requestOptions);
+      request.hidden = !control.query && !control.running;
+      pasteArea.hidden = !control.pasteOpen || !control.query;
+      if (paste.value !== control.pasted) paste.value = control.pasted;
+      drawDraft(draft, control, this.speech);
+      save.hidden = !control.draft?.rows.length && !control.savedPath;
+      this.drawTargets(targets);
+      pathField.hidden = control.target !== "new";
+      if (path.value !== control.newPath) path.value = control.newPath;
+      this.drawPreview(preview);
+      this.speech.updateHighlights(panel);
+    };
+    this.unsubscribe = this.controller.subscribe(() => keepFocus(panel, draw));
+    this.controller.setCurrent(currentNote(this.app));
+    draw();
+    void this.controller.refreshConnection();
+  }
+
+  override async onClose(): Promise<void> {
+    this.unsubscribe?.();
+    this.unsubscribe = undefined;
+    this.chooser?.close();
+    this.contentEl.empty();
+  }
+
+  private link(parent: HTMLElement, path: string): void {
+    const link = parent.createEl("a", {
+      text: path,
+      cls: "internal-link",
+      attr: { href: "#" },
+    });
+    link.addEventListener("click", (event) => {
+      event.preventDefault();
+      const file = this.app.vault.getFileByPath(path);
+      if (file)
+        void this.app.workspace
+          .getLeaf(event.ctrlKey || event.metaKey)
+          .openFile(file);
+      else new Notice(t("missing"));
+    });
+  }
+
+  private drawRequest(parent: HTMLElement): void {
+    const control = this.controller;
+    const knownOpen = parent.querySelector("details")?.open ?? false;
+    parent.empty();
+    parent.createEl("h4", { text: t("request") });
+    const size = labeled(parent, t("size")).createEl("select");
+    for (const value of ["quick", "full"] as const)
+      size.createEl("option", { value, text: t(value) });
+    size.value = control.size;
+    size.addEventListener("change", () => {
+      void control.setSize(size.value === "full" ? "full" : "quick");
+    });
+    const connection = control.connection;
+    if (connection) {
+      const { description, offer } = connection;
+      parent.createDiv({
+        text: [offer.name, description.modelName].filter(Boolean).join(" · "),
+      });
+      parent.createDiv({
+        text: description.available
+          ? t(description.location)
+          : description.reason || t("unavailable"),
+      });
+    } else parent.createDiv({ text: t("noAi") });
+    const known = control.known;
+    if (known.length) {
+      check(parent, t("known"), control.includeKnown, (value) =>
+        control.setIncludeKnown(value),
+      );
+      if (control.includeKnown) {
+        const details = parent.createEl("details");
+        details.open = knownOpen;
+        details.createEl("summary", { text: t("knownDetails") });
+        const list = details.createEl("ol");
+        for (const { usage, dialogues } of known) {
+          const item = list.createEl("li", {
+            text: `${usage.word} ${usage.pos} "${usage.meaning}" (${dialogues.length})`,
+          });
+          const situations = item.createEl("ul");
+          for (const dialogue of dialogues)
+            situations.createEl("li", {
+              text: `${dialogue.scene}: ${dialogue.situation}`,
+            });
+        }
+      }
+    }
+    const buttons = parent.createDiv({ cls: "vocab-duet-actions" });
+    if (connection?.description.available)
+      action(buttons, t("make"), () => {
+        void control.generate();
+      }).disabled =
+        control.running || !control.query || control.findState === "loading";
+    if (control.query && control.findState !== "loading")
+      clipboardButton(buttons, t("copyRequest"), () => control.copyRequest());
+    action(buttons, t("paste"), () => {
+      control.togglePaste();
+      if (control.pasteOpen)
+        this.contentEl
+          .querySelector<HTMLTextAreaElement>(".vocab-duet-request textarea")
+          ?.focus();
+    });
+    if (control.running) {
+      buttons.createSpan({ text: t("running"), attr: { role: "status" } });
+      action(buttons, t("cancel"), () => control.cancel());
+    }
+    if (control.requestMessage)
+      parent.createDiv({
+        text: control.requestMessage,
+        attr: { role: "status" },
+      });
+  }
+
+  private drawTargets(parent: HTMLElement): void {
+    parent.empty();
+    const control = this.controller;
+    const radio = (target: Target, label: string, disabled = false) => {
+      const field = parent.createEl("label", { cls: "vocab-duet-choice" });
+      const input = field.createEl("input", {
+        type: "radio",
+        value: target,
+        attr: { name: this.radioName },
+      });
+      input.checked = control.target === target;
+      input.disabled = disabled;
+      input.addEventListener("change", () => {
+        void control.selectTarget(target);
+        if (target === "other" && !control.otherPath) this.chooseNote();
+      });
+      field.createSpan({ text: label });
+    };
+    radio("new", t("newNote"));
+    radio("current", currentLabel(control.currentPath), !control.currentPath);
+    radio("other", t("otherNote"));
+    if (control.target === "other")
+      action(parent, t("chooseNote"), () => this.chooseNote());
+  }
+
+  private chooseNote(): void {
+    this.chooser = new ChooseNote(this.app, (path) => {
+      void this.controller.selectTarget("other", path);
+    });
+    this.chooser.open();
+  }
+
+  private drawPreview(parent: HTMLElement): void {
+    const control = this.controller;
+    const wasOpen = parent.querySelector("details")?.open ?? false;
+    parent.empty();
+    if (control.path)
+      parent.createDiv({ text: control.plan?.path ?? control.path });
+    if (control.plan) {
+      const details = parent.createEl("details");
+      details.open = wasOpen;
+      details.createEl("summary", { text: t("addition") });
+      details.createEl("pre", {
+        text: control.plan.addition,
+        cls: "vocab-duet-addition",
+      });
+    }
+    for (const message of [control.saveProblem, control.saveMessage]) {
+      if (message)
+        parent.createDiv({ text: t(message), attr: { role: "status" } });
+    }
+    if (control.count) {
+      action(parent, saveLabel(control.count), () => {
+        void control.save();
+      }).disabled = control.saving || !control.plan;
+    }
+    if (control.savedPath) {
+      const result = parent.createDiv({ cls: "vocab-duet-actions" });
+      this.link(result, control.savedPath);
+      action(result, t("undo"), () => {
+        void control.undo().then((message) => {
+          if (message) new Notice(t(message));
+        });
+      });
+    }
+  }
+}

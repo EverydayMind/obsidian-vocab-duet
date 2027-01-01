@@ -23,7 +23,7 @@ const NOTE = `Intro with {not|ruby} and $x^{2}$.
 > [!note] plain
 > - Q. {a|b}?
 `;
-const PLAY = ".markdown-preview-view .vocab-dialogue-play";
+const PLAY = ".markdown-preview-view .vocab-duet-play";
 
 /** A plugin that offers speech-playback-v1 and only writes down the calls. */
 const offerSpeech = (app) =>
@@ -100,8 +100,8 @@ await suite(
             root.querySelectorAll("ruby").length -
             ours.querySelectorAll("ruby").length,
           buttonsOutside:
-            root.querySelectorAll(".vocab-dialogue-play").length -
-            ours.querySelectorAll(".vocab-dialogue-play").length,
+            root.querySelectorAll(".vocab-duet-play").length -
+            ours.querySelectorAll(".vocab-duet-play").length,
           braces: ours.textContent.includes("{"),
         };
       });
@@ -166,16 +166,19 @@ await suite(
         (id) => window.speak({ type: "item-start", itemId: id }),
         call.items[1].id,
       );
+      // Obsidian keeps a hidden Live Preview of the same note.
       equal(
         await app.run(() =>
-          [...document.querySelectorAll(".vocab-dialogue-playing")].map((e) =>
-            /A\./.test(e.textContent),
-          ),
+          [
+            ...document.querySelectorAll(
+              ".markdown-preview-view .vocab-duet-playing",
+            ),
+          ].map((e) => /A\./.test(e.textContent)),
         ),
         [true],
       );
       await app.press(kind("line"), 1);
-      await app.until(() => !document.querySelector(".vocab-dialogue-playing"));
+      await app.until(() => !document.querySelector(".vocab-duet-playing"));
     },
 
     "playing stops when its tab shows another note": async (app) => {
@@ -192,18 +195,15 @@ await suite(
         await app.open("words.md", { mode: "preview", wait: PLAY });
         const toggle = (id) =>
           app.run(
-            (id) =>
-              window.app.commands.executeCommandById(`vocab-dialogue:${id}`),
+            (id) => window.app.commands.executeCommandById(`vocab-duet:${id}`),
             id,
           );
         await toggle("toggle-translations");
         await toggle("toggle-readings");
         equal(
           await app.run(() => [
-            document.body.classList.contains(
-              "vocab-dialogue-hide-translations",
-            ),
-            document.body.classList.contains("vocab-dialogue-hide-readings"),
+            document.body.classList.contains("vocab-duet-hide-translations"),
+            document.body.classList.contains("vocab-duet-hide-readings"),
             getComputedStyle(document.querySelector("ruby rt")).display,
           ]),
           [true, true, "none"],
@@ -215,7 +215,7 @@ await suite(
 
     "Live Preview: the callout stays rendered when its button is pressed":
       async (app) => {
-        const live = ".markdown-source-view .vocab-dialogue-play";
+        const live = ".markdown-source-view .vocab-duet-play";
         await app.open("words.md", { mode: "live", wait: live });
         await app.press(`${live}[data-play="line"]`);
         equal((await played(app)).length, 1);

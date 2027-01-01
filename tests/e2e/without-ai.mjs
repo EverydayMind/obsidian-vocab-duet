@@ -2,10 +2,10 @@
 import { AKU, CHARGE } from "./answers.mjs";
 import { equal, ok, sleep, suite } from "./harness.mjs";
 
-const PANEL = ".vocab-dialogue-panel";
+const PANEL = ".vocab-duet-panel";
 const command = (app, id) =>
   app.run(
-    (id) => window.app.commands.executeCommandById(`vocab-dialogue:${id}`),
+    (id) => window.app.commands.executeCommandById(`vocab-duet:${id}`),
     id,
   );
 const button = (app, text) => app.pressText(`${PANEL} button`, text);
@@ -15,23 +15,33 @@ const clear = async (app, selector) => {
   await app.key("Backspace");
 };
 const find = async (app, word) => {
-  await clear(app, ".vocab-dialogue-search input[type='text']");
+  await clear(app, ".vocab-duet-search input[type='text']");
   await app.type(word);
   await app.key("Enter");
 };
 const paste = async (app, answer) => {
   await button(app, "Paste answer");
-  await app.press(".vocab-dialogue-request textarea");
+  await app.press(".vocab-duet-request textarea");
   await app.type(answer);
   await button(app, "Check answer");
-  await app.until(() => !!document.querySelector(".vocab-dialogue-row"));
+  await app.until(() => !!document.querySelector(".vocab-duet-row"));
 };
 const choose = (app, target) =>
-  app.press(`.vocab-dialogue-save input[type="radio"][value="${target}"]`);
+  app.press(`.vocab-duet-save input[type="radio"][value="${target}"]`);
 const text = (app, selector) =>
   app.run((s) => document.querySelector(s)?.textContent ?? null, selector);
 const exists = (app, path) =>
   app.run((p) => window.app.vault.adapter.exists(p), path);
+
+/** Takes the saved dialogues out of a note, so that they are new again. */
+const forget = async (app, path) => {
+  await app.run(
+    (p) =>
+      window.app.vault.process(window.app.vault.getFileByPath(p), () => "-"),
+    path,
+  );
+  await find(app, "charge");
+};
 
 await suite(
   "without-ai",
@@ -56,13 +66,13 @@ await suite(
       equal(
         await app.run(
           () =>
-            document.querySelector(".vocab-dialogue-search input[type='text']")
+            document.querySelector(".vocab-duet-search input[type='text']")
               .value,
         ),
         "charge",
       );
       const buttons = await app.run(() =>
-        [...document.querySelectorAll(".vocab-dialogue-request button")].map(
+        [...document.querySelectorAll(".vocab-duet-request button")].map(
           (b) => b.textContent,
         ),
       );
@@ -88,16 +98,15 @@ await suite(
       await paste(app, CHARGE);
       equal(
         await app.run(
-          () => document.querySelectorAll(".vocab-dialogue-row").length,
+          () => document.querySelectorAll(".vocab-duet-row").length,
         ),
         3,
       );
-      await app.press(".vocab-dialogue-row input[type='checkbox']", 1);
+      await app.press(".vocab-duet-row input[type='checkbox']", 1);
       await choose(app, "new");
       const path = await app.run(
         () =>
-          document.querySelector(".vocab-dialogue-save input[type='text']")
-            .value,
+          document.querySelector(".vocab-duet-save input[type='text']").value,
       );
       equal(path, "Vocabulary/English/charge.md");
       await button(app, "Save 2 dialogues");
@@ -167,13 +176,14 @@ await suite(
     },
 
     "a note that changed after the preview is not written": async (app) => {
+      await forget(app, "diary.md");
       await app.open("words.md", {
         mode: "preview",
         wait: ".markdown-preview-view p",
       });
       await paste(app, CHARGE);
       await choose(app, "current");
-      await app.at(`${PANEL} .vocab-dialogue-save button`);
+      await app.at(`${PANEL} .vocab-duet-save button`);
       await app.run(() =>
         window.app.vault.adapter.write(
           "words.md",
@@ -190,6 +200,7 @@ await suite(
     },
 
     "keeps the line ends of a closed Windows note": async (app) => {
+      await forget(app, "words.md");
       await app.run(async () => {
         await window.app.workspace
           .getLeaf(false)
@@ -207,13 +218,28 @@ await suite(
       ok(!/[^\r]\n/.test(note), "a line ends without CR");
     },
 
+    "what is saved is not offered again": async (app) => {
+      await paste(app, CHARGE);
+      equal(
+        await app.run(() =>
+          [
+            ...document.querySelectorAll(
+              ".vocab-duet-row input[type='checkbox']",
+            ),
+          ].map((box) => box.checked),
+        ),
+        [false, false, false],
+      );
+    },
+
     "refuses a note that ends inside a code block": async (app) => {
+      await forget(app, "crlf.md");
       await app.open("open-code.md", { mode: "source", wait: ".cm-content" });
       const before = await app.read("open-code.md");
       await paste(app, CHARGE);
       await choose(app, "current");
       await sleep(200);
-      const said = await text(app, ".vocab-dialogue-save");
+      const said = await text(app, ".vocab-duet-save");
       ok(/code/i.test(said), said);
       equal(await app.read("open-code.md"), before);
     },
@@ -233,12 +259,12 @@ await suite(
       await find(app, "開く");
       await app.until(() =>
         document
-          .querySelector(".vocab-dialogue-saved")
+          .querySelector(".vocab-duet-saved")
           ?.textContent.includes("열리다"),
       );
       ok(
         await app.run(
-          () => !!document.querySelector(".vocab-dialogue-saved ruby rt"),
+          () => !!document.querySelector(".vocab-duet-saved ruby rt"),
         ),
         "no furigana",
       );
@@ -246,7 +272,7 @@ await suite(
       equal(
         await app.run(
           () =>
-            document.querySelector(".vocab-dialogue-row input[type='checkbox']")
+            document.querySelector(".vocab-duet-row input[type='checkbox']")
               .checked,
         ),
         false,
@@ -259,7 +285,7 @@ await suite(
       await paste(app, CHARGE.slice(0, CHARGE.indexOf("Did you")));
       equal(
         await app.run(
-          () => document.querySelectorAll(".vocab-dialogue-row").length,
+          () => document.querySelectorAll(".vocab-duet-row").length,
         ),
         2,
       );
@@ -270,16 +296,16 @@ await suite(
       const left = await app.run(async () => {
         const { plugins } = window.app;
         for (let i = 0; i < 20; i++) {
-          await plugins.disablePlugin("vocab-dialogue");
-          await plugins.enablePlugin("vocab-dialogue");
+          await plugins.disablePlugin("vocab-duet");
+          await plugins.enablePlugin("vocab-duet");
         }
-        await plugins.disablePlugin("vocab-dialogue");
+        await plugins.disablePlugin("vocab-duet");
         return [
           document.querySelectorAll(
-            '[class*="vocab-dialogue"]:not(.markdown-rendered *)',
+            '[class*="vocab-duet"]:not(.markdown-rendered *)',
           ).length,
           Object.keys(window.app.commands.commands).filter((id) =>
-            id.startsWith("vocab-dialogue:"),
+            id.startsWith("vocab-duet:"),
           ).length,
         ];
       });

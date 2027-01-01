@@ -1,0 +1,123 @@
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { formatGroups } from "../src/core/note-format";
+import { Library } from "../src/library";
+import { readSettings } from "../src/settings";
+import { group } from "./core/examples";
+import { fakeVault } from "./fake-vault";
+import { setLocale } from "./obsidian-stub";
+
+const block = formatGroups([group], "요금", "en");
+beforeEach(() => {
+  vi.stubGlobal("window", globalThis);
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  setLocale("en");
+});
+
+test("repairs broken settings, preserves unknown fields and localizes the default folder", () => {
+  setLocale("ko");
+  expect(
+    readSettings({
+      folder: 1,
+      notes: ["a.md", false, "../b.md", "a.md", "x.txt"],
+      language: "ko",
+      size: "big",
+      aiPlugin: null,
+      speechPlugin: [],
+      showTranslations: 1,
+      showReadings: false,
+      future: { flag: true },
+    }),
+  ).toEqual({
+    folder: "어휘",
+    notes: ["a.md"],
+    language: "en",
+    size: "quick",
+    aiPlugin: "",
+    speechPlugin: "",
+    showTranslations: true,
+    showReadings: false,
+    future: { flag: true },
+  });
+  expect(readSettings(null).folder).toBe("어휘");
+  expect(readSettings({ folder: "" }).folder).toBe("");
+  expect(readSettings({ folder: "/" }).folder).toBe("어휘");
+  expect(readSettings({ folder: "단어//영어/" }).folder).toBe("단어/영어");
+});
+
+test("finds lazily by title and headword, caching per path and mtime", async () => {
+  const vault = fakeVault();
+  const internal = vault.create("Vocabulary/charge.md", block);
+  vault.create("reference.md", block);
+  vault.create("ignored.md", block);
+  const settings = readSettings({ notes: ["reference.md"] });
+  const library = new Library(vault.app, settings, vi.fn());
+  expect(vault.read).not.toHaveBeenCalled();
+  expect(
+    (await library.find("en", " CHARGE ")).map(({ path }) => path),
+  ).toEqual([internal.path, "reference.md"]);
+  expect(await library.find("ja", "charge")).toEqual([]);
+  expect(await library.find("en", "요금")).toHaveLength(2);
+  expect(vault.read).toHaveBeenCalledTimes(2);
+  vault.writeNote(internal, "No callouts.");
+  expect(await library.find("en", "charge")).toHaveLength(1);
+  expect(vault.read).toHaveBeenCalledTimes(3);
+});
+
+test("follows file and folder renames and removes deleted paths", async () => {
+  const vault = fakeVault();
+  const original = vault.create("Vocabulary/charge.md", block);
+  const other = vault.create("elsewhere/charge.md", block);
+  const settings = readSettings({ notes: [original.path, other.path] });
+  const persist = vi.fn(async () => {});
+  const library = new Library(vault.app, settings, persist);
+  await library.find("en", "charge");
+  vault.rename(original.path, "Vocabulary/fee.md");
+  await library.moved("Vocabulary/charge.md", original.path);
+  vault.rename("Vocabulary", "Words");
+  await library.moved("Vocabulary", "Words");
+  expect(settings.folder).toBe("Words");
+  expect(settings.notes).toEqual(["Words/fee.md", "elsewhere/charge.md"]);
+  expect(await library.find("en", "charge")).toHaveLength(2);
+  expect(vault.read).toHaveBeenCalledTimes(2);
+  vault.remove(other.path);
+  await library.moved(other.path);
+  expect(settings.notes).toEqual(["Words/fee.md"]);
+  expect(await library.find("en", "charge")).toHaveLength(1);
+  vault.remove(original.path);
+  await library.moved("Words");
+  expect(settings.folder).toBe("Words");
+  expect(settings.notes).toEqual([]);
+  expect(persist).toHaveBeenCalledTimes(4);
+});
+
+test("does not read a note of the whole vault that has no callout", async () => {
+  const vault = fakeVault();
+  const fresh = vault.create("fresh.md", block);
+  vault.plain.add(vault.create("diary.md", "No callouts."));
+  const library = new Library(vault.app, readSettings({ folder: "" }), vi.fn());
+  expect(await library.find("en", "charge")).toHaveLength(1);
+  expect(vault.read.mock.calls.map(([file]) => file.path)).toEqual([
+    fresh.path,
+  ]);
+});
+
+test("scan skips notes without callouts and registers ours", async () => {
+  const vault = fakeVault();
+  const ours = vault.create("elsewhere.md", block);
+  const ordinary = vault.create("ordinary.md", "> [!note] Not ours");
+  vault.create("not-indexed.md", block);
+  vault.plain.add(vault.create("diary.md", "No callouts."));
+  vault.callouts.add(ours);
+  vault.callouts.add(ordinary);
+  const settings = readSettings({});
+  const library = new Library(vault.app, settings, vi.fn());
+  await library.scanAll();
+  expect(settings.notes).toEqual(["elsewhere.md", "not-indexed.md"]);
+  expect(vault.read.mock.calls.map(([file]) => file.path)).toEqual([
+    "elsewhere.md",
+    "ordinary.md",
+    "not-indexed.md",
+  ]);
+});

@@ -1,0 +1,504 @@
+import type { DraftRow } from "../core/compare";
+import { compareDraft, groupUsages } from "../core/compare";
+import { cleanQuery, detect, hasHangul } from "../core/languages";
+import { parseMarkup } from "../core/markup";
+import { formatGroups } from "../core/note-format";
+import { buildRequest, requestAsText } from "../core/prompt";
+import { readReply, type Draft } from "../core/reply";
+import { noteName } from "../core/save-plan";
+import type { Dialogue, LanguageCode, UsageGroup } from "../core/types";
+import { sourcePaths, type Ai, type Connection } from "../ai";
+import { t, type Message } from "../i18n";
+import type { Library, Match } from "../library";
+import type { SavePlan, Saver } from "../save";
+import type { SelectedWord } from "../selected-word";
+import type { Settings } from "../settings";
+
+export type Target = "new" | "current" | "other";
+type FindState = "idle" | "loading" | "ready" | "failed";
+export const editFields = [
+  "situation",
+  "question",
+  "questionKo",
+  "answer",
+  "answerKo",
+] as const;
+export type EditFields = Pick<Dialogue, (typeof editFields)[number]>;
+
+interface DraftState {
+  value: Draft;
+  asked: number;
+  rows: DraftRow[];
+}
+
+interface RequestInput {
+  query: string;
+  language: LanguageCode;
+  known: UsageGroup[];
+  request: ReturnType<typeof buildRequest>;
+  paths: string[];
+}
+
+export class Controller {
+  word = "";
+  query = "";
+  language: LanguageCode;
+  languagePicked = false;
+  size: Settings["size"];
+  queryProblem?: Message;
+  matches: Match[] = [];
+  findState: FindState = "idle";
+  includeKnown = true;
+  connection?: Connection;
+  running = false;
+  requestMessage = "";
+  pasteOpen = false;
+  pasted = "";
+  raw?: string;
+  draft?: DraftState;
+  editing?: { index: number; fields: EditFields; problem?: Message };
+  target: Target = "new";
+  newPath = "";
+  currentPath = "";
+  otherPath = "";
+  plan?: SavePlan;
+  saveProblem?: Message;
+  saveMessage?: Message;
+  savedPath?: string;
+  saving = false;
+
+  private createdPath?: string;
+  private selectionPath?: string;
+  private revision = 0;
+  private findRevision = 0;
+  private saveRevision = 0;
+  private connectionRevision = 0;
+  private listeners = new Set<() => void>();
+  private disposed = false;
+  private copyInput?: RequestInput;
+
+  constructor(
+    private settings: Settings,
+    private library: Pick<Library, "find" | "remember">,
+    private ai: Pick<Ai, "connection" | "generate" | "cancel">,
+    private saver: Pick<Saver, "plan" | "save" | "undo">,
+    private persist: () => Promise<void>,
+  ) {
+    this.language = settings.language;
+    this.size = settings.size;
+  }
+
+  subscribe(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+
+  private notify(): void {
+    if (!this.disposed) for (const listener of this.listeners) listener();
+  }
+
+  dispose(): void {
+    this.disposed = true;
+    this.revision++;
+    this.saveRevision++;
+    this.connectionRevision++;
+    this.ai.cancel();
+    this.listeners.clear();
+  }
+
+  private reset(): void {
+    // The answer would be dropped, so do not let it cost anything more.
+    if (this.running) this.ai.cancel();
+    this.revision++;
+    this.findRevision++;
+    this.saveRevision++;
+    this.query = "";
+    this.matches = [];
+    this.findState = "idle";
+    this.queryProblem = undefined;
+    this.includeKnown = true;
+    this.requestMessage = "";
+    this.raw = undefined;
+    this.pasted = "";
+    this.pasteOpen = false;
+    this.copyInput = undefined;
+    this.draft = undefined;
+    this.editing = undefined;
+    this.plan = undefined;
+    this.saveProblem = undefined;
+    this.saveMessage = undefined;
+    this.savedPath = undefined;
+  }
+
+  setWord(word: string): void {
+    if (word === this.word) return;
+    this.reset();
+    this.word = word;
+    this.selectionPath = undefined;
+    if (!this.languagePicked) this.language = detect(word, this.language);
+    this.notify();
+  }
+
+  async useSelected({ text, path }: SelectedWord): Promise<void> {
+    this.setWord(text);
+    this.selectionPath = path;
+    await this.find();
+  }
+
+  async setLanguage(language: LanguageCode): Promise<void> {
+    this.languagePicked = true;
+    this.language = language;
+    this.settings.language = language;
+    this.reset();
+    this.notify();
+    await this.persist();
+  }
+
+  async setSize(size: Settings["size"]): Promise<void> {
+    this.size = size;
+    this.settings.size = size;
+    this.notify();
+    await this.persist();
+  }
+
+  setCurrent(path: string): void {
+    if (this.currentPath === path) return;
+    this.currentPath = path;
+    if (this.target === "current") void this.refreshPlan();
+    else this.notify();
+  }
+
+  async refreshConnection(): Promise<void> {
+    const revision = ++this.connectionRevision;
+    const connection = await this.ai.connection();
+    if (revision !== this.connectionRevision) return;
+    this.connection = connection;
+    this.notify();
+  }
+
+  async find(): Promise<void> {
+    const result = cleanQuery(this.word);
+    if (!result.ok) {
+      this.queryProblem = result.reason;
+      this.notify();
+      return;
+    }
+    const { query } = result;
+    const language = this.language;
+    const same = this.query === query;
+    const find = ++this.findRevision;
+    const stillFinding = () => !this.disposed && find === this.findRevision;
+    this.query = query;
+    this.word = query;
+    this.queryProblem = undefined;
+    this.settings.language = language;
+    this.findState = "loading";
+    this.notify();
+    try {
+      const matches = await this.library.find(language, query);
+      if (!stillFinding()) return;
+      this.matches = matches;
+      this.findState = "ready";
+      if (!same) {
+        this.newPath = [
+          this.settings.folder,
+          t(language),
+          noteName(query) + ".md",
+        ]
+          .filter(Boolean)
+          .join("/");
+        this.otherPath = matches[0]?.path ?? "";
+        this.target = this.otherPath ? "other" : "new";
+      }
+      if (this.draft) {
+        this.compare(this.draft);
+        await this.refreshPlan();
+      }
+    } catch {
+      if (stillFinding()) this.findState = "failed";
+    }
+    if (stillFinding()) this.notify();
+  }
+
+  /** Keeps what the person chose for rows that stay worth saving. */
+  private compare(draft: DraftState): void {
+    draft.rows = compareDraft(draft.value, this.known).map((row, index) => {
+      const before = draft.rows[index];
+      return before && before.status !== "same" && row.status !== "same"
+        ? { ...row, selected: before.selected }
+        : row;
+    });
+  }
+
+  get known(): UsageGroup[] {
+    return groupUsages(
+      this.matches.flatMap(({ blocks }) =>
+        blocks.flatMap(({ usage, dialogues }) =>
+          usage
+            ? [{ usage, dialogues: dialogues.map(({ dialogue }) => dialogue) }]
+            : [],
+        ),
+      ),
+    );
+  }
+
+  setIncludeKnown(include: boolean): void {
+    this.includeKnown = include;
+    this.notify();
+  }
+
+  private input(): RequestInput | undefined {
+    if (!this.query || this.findState === "loading") return;
+    const { query, language } = this;
+    const known = this.includeKnown ? this.known : [];
+    const paths = sourcePaths(
+      this.selectionPath,
+      known.length ? this.matches.map(({ path }) => path) : [],
+    );
+    return {
+      query,
+      language,
+      known,
+      paths,
+      request: buildRequest({ query, language, known, size: this.size }),
+    };
+  }
+
+  copyRequest(): string | undefined {
+    const input = this.input();
+    if (!input) return;
+    this.copyInput = input;
+    return requestAsText(input.request);
+  }
+
+  togglePaste(): void {
+    this.pasteOpen = !this.pasteOpen;
+    this.notify();
+  }
+
+  async checkAnswer(): Promise<void> {
+    const input = this.copyInput ?? this.input();
+    if (!input) return;
+    await this.accept(this.pasted, input);
+    if (this.raw !== undefined) return;
+    this.pasteOpen = false;
+    this.pasted = "";
+    this.notify();
+  }
+
+  async generate(): Promise<void> {
+    const { connection } = this;
+    const input = this.input();
+    if (!input || !connection?.description.available || this.running) return;
+    const revision = this.revision;
+    this.running = true;
+    this.requestMessage = "";
+    this.notify();
+    try {
+      const result = await this.ai.generate(
+        connection,
+        input.request,
+        input.paths,
+      );
+      if (this.disposed) return;
+      if (revision !== this.revision)
+        this.requestMessage = t("CONNECTION_CHANGED");
+      else if (!result.ok) {
+        this.requestMessage = result.message || t(result.code);
+        if (
+          result.code === "CONNECTION_CHANGED" ||
+          result.code === "NOT_CONNECTED"
+        )
+          void this.refreshConnection();
+      } else
+        await this.accept(result.text, input, result.finishReason !== "stop");
+    } catch {
+      if (!this.disposed) this.requestMessage = t("FAILED");
+    } finally {
+      this.running = false;
+      this.notify();
+    }
+  }
+
+  cancel(): void {
+    this.ai.cancel();
+  }
+
+  private async accept(
+    text: string,
+    input: RequestInput,
+    cutOff = false,
+  ): Promise<void> {
+    const result = readReply(text, input);
+    if (!result.ok) {
+      this.requestMessage = t(
+        result.problem === "empty" ? "replyEmpty" : result.problem,
+      );
+      this.raw = text;
+      this.notify();
+      return;
+    }
+    this.raw = undefined;
+    this.requestMessage = "";
+    this.editing = undefined;
+    const value = result.draft;
+    value.truncated ||= cutOff;
+    this.draft = {
+      value,
+      asked: input.request.asked,
+      rows: compareDraft(value, this.known),
+    };
+    await this.refreshPlan();
+  }
+
+  startEdit(index: number): void {
+    const row = this.draft?.rows[index];
+    const item =
+      row && this.draft?.value.groups[row.group]?.dialogues[row.dialogue];
+    if (!item) return;
+    this.editing = { index, fields: { ...item } };
+    this.notify();
+  }
+
+  cancelEdit(): void {
+    this.editing = undefined;
+    this.notify();
+  }
+
+  async confirmEdit(): Promise<void> {
+    const { editing, draft } = this;
+    const row = editing && draft?.rows[editing.index];
+    const item = row && draft?.value.groups[row.group]?.dialogues[row.dialogue];
+    if (!editing || !draft || !row || !item) return;
+    for (const field of editFields) {
+      const value = editing.fields[field].trim();
+      const parsed = parseMarkup(value);
+      editing.problem = !value
+        ? "editEmpty"
+        : !parsed
+          ? "editMarkup"
+          : !parsed.some(({ text }) => text.trim())
+            ? "editEmpty"
+            : (field === "question" || field === "answer") && hasHangul(value)
+              ? "editKorean"
+              : undefined;
+      if (editing.problem) {
+        this.notify();
+        return;
+      }
+    }
+    for (const field of editFields)
+      item[field] = editing.fields[field].trim().replace(/[\r\n]+/gu, " ");
+    this.compare(draft);
+    this.editing = undefined;
+    await this.refreshPlan();
+  }
+
+  async selectRow(index: number, selected: boolean): Promise<void> {
+    const row = this.draft?.rows[index];
+    if (!row) return;
+    row.selected = selected;
+    await this.refreshPlan();
+  }
+
+  async selectTarget(target: Target, path?: string): Promise<void> {
+    this.target = target;
+    if (path !== undefined) this.otherPath = path;
+    this.saveMessage = undefined;
+    await this.refreshPlan();
+  }
+
+  async setNewPath(path: string): Promise<void> {
+    this.newPath = path;
+    this.saveMessage = undefined;
+    await this.refreshPlan();
+  }
+
+  get path(): string {
+    return this.target === "new"
+      ? this.newPath
+      : this.target === "current"
+        ? this.currentPath
+        : this.otherPath;
+  }
+
+  get count(): number {
+    return this.draft?.rows.filter(({ selected }) => selected).length ?? 0;
+  }
+
+  private async refreshPlan(): Promise<void> {
+    const revision = ++this.saveRevision;
+    this.plan = undefined;
+    this.saveProblem = undefined;
+    this.notify();
+    const { draft, path } = this;
+    if (!draft || !path || !this.count) return;
+    const groups = draft.value.groups.flatMap(({ usage, dialogues }, group) => {
+      const chosen = dialogues.filter((_, dialogue) =>
+        draft.rows.some(
+          (row) =>
+            row.group === group && row.dialogue === dialogue && row.selected,
+        ),
+      );
+      return chosen.length ? [{ usage, dialogues: chosen }] : [];
+    });
+    const result = await this.saver.plan(
+      path,
+      this.target === "new",
+      formatGroups(groups, this.query, this.language),
+    );
+    if (revision !== this.saveRevision) return;
+    if (result.ok) this.plan = result.value;
+    else this.saveProblem = result.problem;
+    this.notify();
+  }
+
+  async save(): Promise<void> {
+    const plan = this.plan;
+    if (!plan || this.saving) return;
+    const revision = this.revision;
+    this.saving = true;
+    this.saveMessage = undefined;
+    this.notify();
+    try {
+      const result = await this.saver.save(plan);
+      if (result.ok) {
+        await this.library.remember(result.value).catch(() => undefined);
+        if (revision !== this.revision) return;
+        this.savedPath = result.value;
+        if (!plan.file) {
+          this.createdPath = result.value;
+          this.target = "other";
+          this.otherPath = result.value;
+        }
+        await this.find();
+      } else if (revision === this.revision) {
+        this.saveMessage = result.problem;
+        if (result.problem === "changed" || result.problem === "collision")
+          await this.refreshPlan();
+      }
+    } finally {
+      this.saving = false;
+      this.notify();
+    }
+  }
+
+  async undo(): Promise<Message | undefined> {
+    const result = await this.saver.undo();
+    if (!result.ok) return result.problem;
+    const path = result.value;
+    if (!path) return;
+    if (this.savedPath === path) this.savedPath = undefined;
+    if (this.createdPath === path) {
+      this.createdPath = undefined;
+      if (this.path === path) {
+        this.target = "new";
+        this.newPath = path;
+      }
+    }
+    if (this.query) await this.find();
+    return "undone";
+  }
+}

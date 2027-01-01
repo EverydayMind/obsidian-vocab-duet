@@ -35,6 +35,7 @@ function findAsar() {
  * files: vault path -> content.
  * plugins: folders of built plugins to install and enable, in this order.
  * mobile: use Obsidian's own emulation of its mobile app.
+ * language: of the user interface. Without it, Obsidian takes the system's.
  */
 export async function start({
   files = {},
@@ -43,6 +44,7 @@ export async function start({
   config = {},
   pluginData = {},
   mobile = false,
+  language = "en",
 } = {}) {
   const exe =
     process.env.OBSIDIAN_EXE ?? "C:/Program Files/Obsidian/Obsidian.exe";
@@ -362,8 +364,9 @@ export async function start({
     );
     // Community plugins stay off until the vault is trusted.
     await app.run(
-      (id, mobile) => {
+      (id, mobile, language) => {
         localStorage.setItem(`enable-plugin-${id}`, "true");
+        localStorage.setItem("language", language);
         // Both of them reload the window.
         setTimeout(
           () => (mobile ? window.app.emulateMobile(true) : location.reload()),
@@ -372,6 +375,7 @@ export async function start({
       },
       VAULT_ID,
       mobile,
+      language,
     );
     await sleep(500);
     await app.until(
@@ -393,6 +397,8 @@ export async function start({
       { timeout: 20000 + 20 * Object.keys(files).length, label: "metadata" },
     );
     await app.run(`window.e2e = (${pageHelpers})()`);
+    const failure = errors.find((error) => error.startsWith("Plugin failure"));
+    if (failure) throw new Error(failure);
     errors.length = 0;
   } catch (error) {
     await app.stop();

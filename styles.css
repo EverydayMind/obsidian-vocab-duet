@@ -1,0 +1,129 @@
+.vocab-duet-panel {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  padding: var(--size-4-3);
+}
+
+.vocab-duet-panel section:not(:empty) {
+  margin-block-end: var(--size-4-4);
+}
+
+.vocab-duet-panel h4,
+.vocab-duet-panel h5 {
+  margin-block: 0 var(--size-4-2);
+}
+
+.vocab-duet-panel [hidden] {
+  display: none;
+}
+
+.vocab-duet-field {
+  display: grid;
+  gap: var(--size-4-1);
+  margin-block-end: var(--size-4-2);
+}
+
+.vocab-duet-field :is(input, select, textarea) {
+  width: 100%;
+  min-width: 0;
+}
+
+.vocab-duet-field textarea {
+  min-height: 5em;
+  resize: vertical;
+}
+
+.vocab-duet-choice,
+.vocab-duet-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--size-4-2);
+  margin-block: var(--size-4-1);
+}
+
+.vocab-duet-choice input {
+  flex: none;
+  margin: 0;
+}
+
+.vocab-duet-usage,
+.vocab-duet-card {
+  margin-block: var(--size-4-2);
+  padding-block-start: var(--size-4-2);
+  border-block-start: 1px solid var(--background-modifier-border);
+}
+
+.vocab-duet-situation {
+  font-weight: var(--font-semibold);
+}
+
+.vocab-duet-badge {
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+}
+
+.vocab-duet-facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0 var(--size-4-2);
+}
+
+.vocab-duet-facts dd {
+  margin: 0;
+}
+
+.vocab-duet-panel pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+button.vocab-duet-play {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  vertical-align: middle;
+  margin-inline-start: var(--size-4-1);
+  padding: var(--size-4-1);
+}
+
+.vocab-duet-playing {
+  background-color: var(--text-highlight-bg);
+}
+
+.vocab-duet-hide-readings
+  :is(
+    .vocab-duet-panel,
+    [data-callout="vocab-en-v1"],
+    [data-callout="vocab-ja-v1"]
+  )
+  :is(rt, rp, .vocab-duet-reading) {
+  display: none;
+}
+
+.vocab-duet-hide-translations
+  .vocab-duet-translation:not(.vocab-duet-revealed) {
+  color: transparent;
+  background-color: var(--background-modifier-hover);
+  cursor: pointer;
+}
+
+.vocab-duet-hide-translations
+  .vocab-duet-translation:not(.vocab-duet-revealed)
+  * {
+  visibility: hidden;
+}
+
+.vocab-duet-copy-text {
+  width: 100%;
+  min-height: 5em;
+}
+
+.is-mobile .vocab-duet-panel button,
+.is-mobile button.vocab-duet-play {
+  min-height: 44px;
+}
+
+.is-mobile button.vocab-duet-play {
+  min-width: 44px;
+}

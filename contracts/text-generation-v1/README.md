@@ -29,6 +29,7 @@ There is one request at a time for each provider. It lasts until the service has
 - `systemPrompt` is from the calling plugin and `userPrompt` is from the person. If the model takes one text only, the provider joins them in this order, with a blank line.
 - The provider adds nothing to the prompts: no chat history, no open note, no search results, no tools.
 - `sourcePaths` is for the rules of the provider on this computer. It is never part of what is sent. A path that does not exist, is not relative to the vault or has `..` in it is `INVALID_REQUEST`.
+- A `json_schema` is enforced only if every object in it lists all its properties in `required` and has `additionalProperties: false`. The provider may send another one as a hint to the model. In both cases the caller checks the answer.
 - If `capabilities.jsonSchema` is false, the provider ignores a `json_schema` format and sends the prompts as they are. So the caller also describes the format in its prompt in that case.
 
 ## What this contract does not do
