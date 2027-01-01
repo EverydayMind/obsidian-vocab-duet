@@ -173,9 +173,12 @@ await suite(
             ...document.querySelectorAll(
               ".markdown-preview-view .vocab-duet-playing",
             ),
-          ].map((e) => /A\./.test(e.textContent)),
+          ].map((e) => [
+            /A\./.test(e.textContent),
+            getComputedStyle(e).backgroundColor !== "rgba(0, 0, 0, 0)",
+          ]),
         ),
-        [true],
+        [[true, true]],
       );
       await app.press(kind("line"), 1);
       await app.until(() => !document.querySelector(".vocab-duet-playing"));

@@ -88,7 +88,7 @@ button.vocab-duet-play {
 }
 
 .vocab-duet-playing {
-  background-color: var(--text-highlight-bg);
+  background-color: var(--highlight-background, var(--text-highlight-bg));
 }
 
 .vocab-duet-hide-readings .vocab-duet-ruby rt,
