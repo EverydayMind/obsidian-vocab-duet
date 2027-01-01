@@ -77,10 +77,11 @@ await suite(
               "French (fr)",
           );
           const input = row.querySelector("input");
+          input.id = "french-folder";
           input.value = "Study/French";
           input.dispatchEvent(new Event("input", { bubbles: true }));
         });
-        await settings.press(".setting-item input", 1);
+        await settings.press("#french-folder");
         await settings.key("a", { mods: ["Ctrl"] });
         await settings.type("Words #2");
         await settings.until(() =>
@@ -89,7 +90,7 @@ await suite(
         await settings.key("Tab");
         equal(
           await settings.run(
-            () => document.querySelectorAll(".setting-item input")[1].value,
+            () => document.querySelector("#french-folder").value,
           ),
           "Study/French",
         );
