@@ -3,6 +3,7 @@ import {
   cleanQuery,
   detect,
   languageName,
+  languageInstructions,
   languageTag,
   scriptCheck,
   speechLocale,
@@ -33,18 +34,13 @@ test("cleans a one-line query and counts code points", () => {
   expect(cleanQuery("🦉".repeat(81))).toEqual({ ok: false, reason: "long" });
 });
 
-test("canonicalizes only language, script and region tags", () => {
+test("canonicalizes only language, script, region and variant tags", () => {
   expect(languageTag(" ZH-hant-tw ")).toBe("zh-Hant-TW");
   expect(languageTag("es-419")).toBe("es-419");
   expect(languageTag("iw")).toBe("he");
-  for (const tag of [
-    "en-v1",
-    "en_US",
-    "en-Latn-US-oxendict",
-    "en-u-ca-gregory",
-    "x-test",
-    "🇬🇧",
-  ]) {
+  expect(languageTag("CA-Valencia")).toBe("ca-valencia");
+  expect(languageTag("de-1996")).toBe("de-1996");
+  for (const tag of ["en-v1", "en_US", "en-u-ca-gregory", "x-test", "🇬🇧"]) {
     expect(languageTag(tag)).toBeUndefined();
   }
   expect(languageName("fr", "ko")).toBe("프랑스어");
@@ -85,3 +81,9 @@ test.each([
     expect(check.translation(translated)).toBe(validTranslation);
   },
 );
+
+test("gives a regional tag the instructions of its language only where they fit", () => {
+  expect(languageInstructions("ja-JP")).toBe(languageInstructions("ja"));
+  expect(languageInstructions("en-US")).toBe(languageInstructions("en"));
+  expect(languageInstructions("en-GB").style).toContain("British English");
+});

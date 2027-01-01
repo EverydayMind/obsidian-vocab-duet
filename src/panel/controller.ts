@@ -49,7 +49,6 @@ export class Controller {
   queryProblem?: Message;
   matches: Match[] = [];
   findState: FindState = "idle";
-  includeKnown = true;
   running = false;
   requestMessage = "";
   pasteOpen = false;
@@ -116,7 +115,6 @@ export class Controller {
     this.matches = [];
     this.findState = "idle";
     this.queryProblem = undefined;
-    this.includeKnown = true;
     this.requestMessage = "";
     this.raw = undefined;
     this.pasted = "";
@@ -283,16 +281,26 @@ export class Controller {
     );
   }
 
-  setIncludeKnown(include: boolean): void {
-    this.includeKnown = include;
+  /** A usage without a meaning would leave the new dialogues without one. */
+  get sendable(): UsageGroup[] {
+    return this.known.filter(({ usage }) => usage.pos || usage.meaning);
+  }
+
+  get includeKnown(): boolean {
+    return this.settings.includeKnown;
+  }
+
+  async setIncludeKnown(include: boolean): Promise<void> {
+    this.settings.includeKnown = include;
     this.notify();
+    await this.persist();
   }
 
   private input(): RequestInput | undefined {
     if (!this.query || this.findState === "loading") return;
     const { query, language } = this;
     const translation = translationLanguage(this.settings);
-    const known = this.includeKnown ? this.known : [];
+    const known = this.includeKnown ? this.sendable : [];
     return {
       query,
       language,

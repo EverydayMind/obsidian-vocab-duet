@@ -41,6 +41,7 @@ test("repairs broken settings, preserves unknown fields and localizes the defaul
     size: "quick",
     connections: [],
     speechPlugin: "",
+    includeKnown: true,
     showTranslations: true,
     showReadings: false,
     future: { flag: true },

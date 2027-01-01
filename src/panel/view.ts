@@ -7,7 +7,12 @@ import {
   type WorkspaceLeaf,
 } from "obsidian";
 import type { Ai } from "../ai";
-import { connectionName, destination, planUsage } from "../ai/services";
+import {
+  connectionName,
+  destination,
+  planUsage,
+  unencrypted,
+} from "../ai/services";
 import { ModelPicker } from "./model-picker";
 import { languageName } from "../core/languages";
 import { sceneIcon } from "../core/scenes";
@@ -240,6 +245,8 @@ export class PanelView extends ItemView {
           status.createEl("a", { text: t("manageUsage"), href: planUsage });
         } else {
           model.createDiv({ text: destination(connection) });
+          if (unencrypted(connection))
+            model.createDiv({ text: t("unencrypted") });
         }
       }
     }
@@ -250,11 +257,11 @@ export class PanelView extends ItemView {
     size.addEventListener("change", () => {
       void control.setSize(size.value === "full" ? "full" : "quick");
     });
-    const known = control.known;
+    const known = control.sendable;
     if (known.length) {
-      check(parent, t("known"), control.includeKnown, (value) =>
-        control.setIncludeKnown(value),
-      );
+      check(parent, t("known"), control.includeKnown, (value) => {
+        void control.setIncludeKnown(value);
+      });
       if (control.includeKnown) {
         const details = parent.createEl("details");
         details.open = knownOpen;
@@ -275,7 +282,10 @@ export class PanelView extends ItemView {
       }
     }
     const buttons = parent.createDiv({ cls: "vocab-duet-actions" });
-    if (!connections.length || unavailable)
+    if (
+      unavailable ||
+      (!connection && connections.every((item) => this.ai.problem(item)))
+    )
       action(
         buttons,
         t(connections.length ? "openSettings" : "connectAi"),

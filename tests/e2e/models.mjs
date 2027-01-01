@@ -68,7 +68,7 @@ const addServer = async (settings, name, url) => {
   );
   await settings.press('.setting-item input[placeholder="Name"]', row - 1);
   await settings.type(name);
-  await settings.press('.setting-item input[placeholder="Address"]', row - 1);
+  await settings.press('.setting-item input[placeholder^="http"]', row - 1);
   await settings.type(url);
   await settings.key("Tab");
 };

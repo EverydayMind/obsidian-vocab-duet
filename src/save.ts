@@ -8,6 +8,7 @@ import {
 import {
   additionFor,
   noteName,
+  validFolder,
   openBlock,
   recordSave,
   undoState,
@@ -68,8 +69,15 @@ export class Saver {
       raw.some((part) => !part || part.startsWith(".")) ||
       !/\.md$/iu.test(path) ||
       parts.some((part, index) => {
-        const name = index === parts.length - 1 ? part.slice(0, -3) : part;
-        return !name || name.startsWith(".") || noteName(name) !== name;
+        if (index === parts.length - 1) {
+          const name = part.slice(0, -3);
+          return !name || noteName(name) !== name;
+        }
+        const folder = parts.slice(0, index + 1).join("/");
+        return (
+          part.startsWith(".") ||
+          (!validFolder(part) && !this.app.vault.getAbstractFileByPath(folder))
+        );
       }) ||
       caseKey(path) === config ||
       caseKey(path).startsWith(config + "/")

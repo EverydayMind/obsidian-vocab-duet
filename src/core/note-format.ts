@@ -155,7 +155,7 @@ export function entryMarker(text: string) {
     const kind = speaker ? "person" : marks[first as keyof typeof marks];
     return { kind, speaker, raw: text.slice(emoji[0].length) };
   }
-  const qa = /^([qa])(?:[:：]\s*|\.\s+)/iu.exec(text);
+  const qa = /^([qa])(?:\s*[:：]\s*|\.\s+)/iu.exec(text);
   return {
     kind:
       qa?.[1]?.toLowerCase() === "q" ? "question" : qa ? "answer" : undefined,

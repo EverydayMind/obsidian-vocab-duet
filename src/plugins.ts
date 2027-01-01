@@ -72,3 +72,15 @@ export function choose<T>(list: Offer<T>[], id: string): Offer<T> | undefined {
       ? list[0]
       : undefined;
 }
+
+const speechKey = "vocab-duet-speech-plugin";
+
+/** Voices differ per device, so the choice is not synced. */
+export function chosenSpeech(app: App, fallback: string): string {
+  const chosen = app.loadLocalStorage(speechKey) as { id?: unknown } | null;
+  return typeof chosen?.id === "string" ? chosen.id : fallback;
+}
+
+export function chooseSpeech(app: App, id: string): void {
+  app.saveLocalStorage(speechKey, { id });
+}

@@ -98,7 +98,7 @@ export class Speech {
     const offer = choose(offers, this.selected());
     if (!offer) {
       this.stop();
-      new Notice(t(offers.length > 1 ? "chooseSpeech" : "noSpeech"));
+      new Notice(t(offers.length ? "chooseSpeech" : "noSpeech"));
       return;
     }
     const previous = this.active;

@@ -87,7 +87,7 @@ test("accepts complete dialogues from cut-off JSON, reports duplicates and prese
   expect(controller.draft?.value.received).toBe(1);
   await controller.save();
   await controller.find();
-  controller.setIncludeKnown(false);
+  await controller.setIncludeKnown(false);
   controller.pasted = text;
   await controller.checkAnswer();
   expect(controller.draft?.rows[0]).toMatchObject({
@@ -285,6 +285,23 @@ test("a failed search offers nothing that was found before", async () => {
   expect(controller.known).toEqual([]);
 });
 
+test("keeps the choice to send nothing saved, and never sends a usage without a meaning", async () => {
+  const { controller, create, generate, settings } = fixture();
+  create(
+    "Vocabulary/English/mine.md",
+    "> [!vocab-en] charge\n> - Q: Do you charge extra?\n> - A: Yes.\n",
+  );
+  await controller.useSelected({ text: "charge" });
+  expect(controller.known).toHaveLength(1);
+  expect(controller.sendable).toEqual([]);
+  await controller.generate();
+  expect(generate.mock.calls[0]?.[0].userPrompt).not.toContain("already has");
+  await controller.setIncludeKnown(false);
+  controller.setWord("fee");
+  expect(controller.includeKnown).toBe(false);
+  expect(settings.includeKnown).toBe(false);
+});
+
 test("sends known usages only when included and never sends note paths", async () => {
   const { controller, generate } = fixture();
   controller.setWord("charge");
@@ -297,7 +314,7 @@ test("sends known usages only when included and never sends note paths", async (
   const withKnown = generate.mock.calls[0]?.[0].userPrompt;
   expect(withKnown).toContain(dialogue.situation);
   expect(withKnown).not.toContain("Vocabulary/English/charge.md");
-  controller.setIncludeKnown(false);
+  await controller.setIncludeKnown(false);
   await controller.generate();
   expect(generate.mock.calls[1]?.[0].userPrompt).not.toContain(
     dialogue.situation,

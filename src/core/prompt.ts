@@ -186,7 +186,9 @@ export function buildRequest(input: {
       .join("\n");
     const situations = known
       .flatMap(({ dialogues }) =>
-        dialogues.map(({ scene, situation }) => `- ${scene}: ${situation}`),
+        dialogues
+          .filter(({ scene, situation }) => scene || situation)
+          .map(({ scene, situation }) => `- ${scene}: ${situation}`),
       )
       .join("\n");
     userPrompt += `The learner already has these headwords:\n${headwords}\n\n`;

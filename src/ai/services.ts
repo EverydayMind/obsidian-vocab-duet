@@ -18,7 +18,7 @@ export const services = {
   openai: {
     name: "OpenAI",
     address: "https://api.openai.com/v1",
-    format: "chat",
+    format: "responses",
     keyPage: "https://platform.openai.com/api-keys",
   },
   anthropic: {
@@ -98,6 +98,19 @@ export function normalizeAddress(input: string): string | undefined {
   }
 }
 
+/** Ollama and LM Studio answer under /v1, which is easy to forget. */
+export function serviceAddress(kind: Kind, input: string): string | undefined {
+  const address = normalizeAddress(input);
+  return address && kind !== "server" && new URL(address).pathname === "/"
+    ? address + "/v1"
+    : address;
+}
+
+export function unencrypted(connection: Connection): boolean {
+  const address = addressOf(connection);
+  return address.startsWith("http:") && !loopback(address);
+}
+
 export function loopback(address: string): boolean {
   if (!address) return false;
   const host = new URL(address).hostname;
@@ -122,6 +135,10 @@ export function editableAddress(kind: Kind): boolean {
   return kind === "server" || kind === "ollama" || kind === "lmstudio";
 }
 
+export function optionalKey(kind: Kind): boolean {
+  return kind === "server" || kind === "lmstudio";
+}
+
 export function addressProblem(connection: Connection) {
   const address = addressOf(connection);
   if (!address) return "invalidAddress";
@@ -142,8 +159,8 @@ export function readConnections(value: unknown): Connection[] {
     if (kind === "server")
       connection.name = string(raw.name).trim() || undefined;
     if (editableAddress(kind) && typeof raw.address === "string")
-      connection.address = normalizeAddress(raw.address) ?? "";
-    if (services[kind].keyPage || kind === "server") {
+      connection.address = serviceAddress(kind, raw.address) ?? "";
+    if (services[kind].keyPage || optionalKey(kind)) {
       const secret = string(raw.secret);
       if (/^[a-z0-9-]+$/u.test(secret) && secret !== "vocab-duet-chatgpt")
         connection.secret = secret;

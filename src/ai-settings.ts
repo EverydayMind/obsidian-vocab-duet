@@ -15,12 +15,13 @@ import {
   addressProblem,
   connectionName,
   editableAddress,
+  optionalKey,
   kinds,
-  loopback,
-  normalizeAddress,
   planUsage,
+  serviceAddress,
   serviceName,
   services,
+  unencrypted,
   type Connection,
   type Kind,
 } from "./ai/services";
@@ -60,6 +61,11 @@ class PlanWelcome extends Modal {
       .createEl("button", { text: t("ok"), cls: "mod-cta" })
       .addEventListener("click", () => this.close());
   }
+}
+
+/** The other devices use the same name, so a new one would break them. */
+function sameKey(connection: Connection): string {
+  return `${t("missingKey")} ${t("sameKeyName")} ${connection.secret}`;
 }
 
 export class AiSettings {
@@ -135,19 +141,16 @@ export class AiSettings {
       this.describeAddress(row, connection);
       this.address(row, connection);
     }
-    if (kind === "server") row.setClass("vocab-duet-server");
-    if (services[kind].keyPage || kind === "server") this.key(row, connection);
+    if (optionalKey(kind)) row.setClass("vocab-duet-server");
+    if (services[kind].keyPage || optionalKey(kind)) this.key(row, connection);
+    // Its account is on the computer, and the settings are synced.
+    if (kind === "chatgpt" && !Platform.isDesktop) return;
     row.addButton((button) =>
       button
         .setButtonText(t("remove"))
         .setDisabled(kind === "chatgpt" && this.signingOut)
         .onClick(async () => {
-          if (
-            kind === "chatgpt" &&
-            Platform.isDesktop &&
-            !(await this.signOut())
-          )
-            return;
+          if (kind === "chatgpt" && !(await this.signOut(true))) return;
           this.settings.connections = this.settings.connections.filter(
             (other) => other.id !== id,
           );
@@ -176,10 +179,10 @@ export class AiSettings {
       );
     row.addText((input) => {
       input
-        .setPlaceholder(t("serviceAddress"))
+        .setPlaceholder("http://192.168.0.2:8000/v1")
         .setValue(addressOf(connection))
         .onChange((value) => {
-          const address = normalizeAddress(value) ?? "";
+          const address = serviceAddress(connection.kind, value) ?? "";
           if (address !== connection.address) {
             connection.address = address;
             this.changed(connection.id);
@@ -193,15 +196,13 @@ export class AiSettings {
   }
 
   private describeAddress(row: Setting, connection: Connection): void {
-    const address = addressOf(connection);
     const problem = addressProblem(connection);
-    const warning = address.startsWith("http:") && !loopback(address);
     row.setDesc(
       [
         problem && t(problem),
-        warning && t("unencrypted"),
-        this.ai.problem(connection) === "missingKey" && t("missingKey"),
-        connection.kind === "server" && !connection.secret && t("optionalKey"),
+        unencrypted(connection) && t("unencrypted"),
+        this.ai.problem(connection) === "missingKey" && sameKey(connection),
+        optionalKey(connection.kind) && !connection.secret && t("optionalKey"),
       ]
         .filter(Boolean)
         .join(" "),
@@ -218,7 +219,7 @@ export class AiSettings {
     } else if (!this.ai.problem(connection)) {
       row.setDesc(t("keySaved"));
     } else if (connection.secret) {
-      row.setDesc(t("missingKey"));
+      row.setDesc(sameKey(connection));
     } else {
       const help = row.descEl.ownerDocument.createDocumentFragment();
       help.append(t("keyStepStart"));
@@ -311,12 +312,12 @@ export class AiSettings {
     );
   }
 
-  private async signOut(): Promise<boolean> {
+  private async signOut(forget = false): Promise<boolean> {
     if (this.signingOut) return false;
     this.signingOut = true;
     this.redraw();
     try {
-      if (!(await this.ai.chatgpt.signOut()))
+      if (!(await this.ai.chatgpt.signOut(forget)))
         new Notice(t("revokeUnconfirmed"));
       return true;
     } catch (error) {

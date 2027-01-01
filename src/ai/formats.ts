@@ -33,6 +33,19 @@ export function wireRequest(
           ],
           store: false,
           stream: true,
+          // The ChatGPT plan is not documented to take a schema.
+          ...(structured && kind !== "chatgpt"
+            ? {
+                text: {
+                  format: {
+                    type: "json_schema",
+                    name: schemaName,
+                    strict: true,
+                    schema,
+                  },
+                },
+              }
+            : {}),
         },
       };
     case "messages":
@@ -131,7 +144,11 @@ function parts(value: unknown, type: string): string {
     .join("");
 }
 
-function responses(text: string): Reply {
+function responses(text: string, kind: Kind, key: string): Reply {
+  const failure = (error: unknown) =>
+    kind === "chatgpt"
+      ? planError(object(error).code)
+      : new AiError("serviceRejected", errorDetail(error, key));
   let delta = "";
   let refused = false;
   for (const event of text.split(/\r?\n\r?\n/u)) {
@@ -147,9 +164,7 @@ function responses(text: string): Reply {
     switch (value.type) {
       case "response.failed":
       case "error":
-        throw planError(
-          object(response.error).code ?? value.code ?? object(value.error).code,
-        );
+        throw failure(response.error ?? value.error ?? value);
       case "response.refusal.delta":
       case "response.refusal.done":
         refused = true;
@@ -160,7 +175,7 @@ function responses(text: string): Reply {
       case "response.completed":
       case "response.incomplete": {
         if (!value.response) throw new AiError("interrupted");
-        if (response.error) throw planError(object(response.error).code);
+        if (response.error) throw failure(response.error);
         const truncated = value.type === "response.incomplete";
         const content = array(response.output)
           .map(object)
@@ -180,7 +195,7 @@ function responses(text: string): Reply {
 }
 
 export function readWireReply(kind: Kind, body: string, key: string): Reply {
-  if (kind === "chatgpt") return responses(body);
+  if (services[kind].format === "responses") return responses(body, kind, key);
   const value = json(body);
   if (value.error)
     throw new AiError("serviceRejected", errorDetail(value.error, key));

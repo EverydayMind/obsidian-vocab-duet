@@ -29,7 +29,7 @@ Requires Obsidian 1.11.5 or later.
 
 ## Settings
 
-Use **Add language** to pick a language by name or enter a tag such as `pt-BR`. Each learning language has its own save folder. Leave a folder blank to save at the vault root and search the whole vault. Removing a language leaves its notes available for playback.
+Use **Add language** to pick a language by name or enter a tag such as `pt-BR`. Each learning language has its own save folder. Leave a folder blank to save at the vault root and search the whole vault. Removing a language leaves its notes available for playback. To find saved dialogues in notes outside these folders too, use **Look through all notes again**.
 
 **Translation language** controls the translations, meanings, parts of speech and situations in new dialogues. It follows Obsidian’s language by default. Voice availability depends on your speech plugin.
 
@@ -49,11 +49,10 @@ Vocab Duet saves plain Markdown callouts with a language tag, such as `vocab-en`
 | 👩 👨 🧑 | Speaker and line. 🧑 leaves the choice of voice open. The first line is the question. |
 | 🌐       | Translation of the preceding line                                                     |
 
-You can also type a note without emoji. The callout title supplies the headword, and an indented line under a question or answer supplies its translation.
+You can also type a note without emoji. The callout title is the headword. Questions, answers and translations are list items that start with `-`, and a translation is indented under its line.
 
 ```markdown
 > [!vocab-en] charge
->
 > - Q: Do you charge extra?
 >   - 추가 요금이 있나요?
 > - A: Yes, it's fifty cents.
@@ -76,21 +75,21 @@ In **Vocab Duet → AI**, choose **Add AI service**. For a service that uses an 
 | OpenAI                   | API key                                          | `api.openai.com`                                                               |
 | Anthropic (Claude)       | API key                                          | `api.anthropic.com`                                                            |
 | Google Gemini            | API key                                          | `generativelanguage.googleapis.com`                                            |
-| Ollama                   | Server address                                   | `localhost:11434` by default                                                   |
-| LM Studio                | Server address                                   | `localhost:1234` by default                                                    |
+| Ollama                   | Server address                                   | `http://localhost:11434/v1` by default                                         |
+| LM Studio                | Server address, and an API key if required       | `http://localhost:1234/v1` by default                                          |
 | OpenAI-compatible server | Server address and an API key if required        | The address you enter                                                          |
 
-Obsidian Keychain stores API keys and ChatGPT account details and tokens on the device. Vocab Duet saves AI service names, addresses and secret names in its synced settings. Your model and recent choices are stored per device. Use copy and paste if you have no AI service connected.
+Obsidian Keychain stores API keys and ChatGPT account details and tokens on the device. Vocab Duet saves AI service names, addresses and secret names in its synced settings. On another device, create a secret with the same name. The model, recent models and the speech plugin are chosen per device. Removing the ChatGPT plan also deletes its account details from this device. Use copy and paste if you have no AI service connected.
 
 A ChatGPT plan request uses your plan’s allowance. **Manage usage** opens your usage settings. API-key calls use the account and billing terms for that key. **Cancel** stops Vocab Duet from waiting for the answer. The AI service may still process the request and count or charge for it.
 
 ### On a phone
 
-API-key services work on phones and tablets. To use Ollama, LM Studio or another server running on your computer, enter the computer’s network address. A speech plugin must support mobile to play dialogues on a phone.
+API-key services work on phones and tablets. The ChatGPT plan works only on a computer. To use Ollama, LM Studio or another server on your computer, add an **OpenAI-compatible server** with the computer’s network address, such as `http://192.168.0.2:11434/v1`, and let that server accept connections from your network. A speech plugin must support mobile to play dialogues on a phone.
 
 ## What goes where
 
-The panel shows the destination before you send the request. The selected service receives the word, the dialogue instructions, and the saved usages and situations shown in the panel if you enable that option. Vocab Duet sends this content when you choose **Make dialogues**. Your notes are not sent otherwise. Requests to an `http` address on another device are not encrypted.
+The panel shows which service or address gets the request. When you choose **Make dialogues**, Vocab Duet sends the word and its instructions. It also sends the usages and situations that you saved for this word, so that you get new ones. The panel lists them under **Tell the AI what I already have**, which is on until you turn it off. Nothing else from your notes is sent. Opening the model list asks each connected service for its models. Requests to an `http` address on another device are not encrypted.
 
 AI answers can contain mistakes. Check a dialogue before you learn it.
 

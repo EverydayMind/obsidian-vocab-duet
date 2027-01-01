@@ -19,7 +19,8 @@ import {
 } from "./ai/services";
 import { languageName, languageTag, primary } from "./core/languages";
 import { isKorean, t, uiLocale } from "./i18n";
-import { speechOffers } from "./plugins";
+import { validFolder } from "./core/save-plan";
+import { chooseSpeech, chosenSpeech, speechOffers } from "./plugins";
 
 interface LearnedLanguage {
   code: string;
@@ -39,7 +40,9 @@ export interface Settings extends Record<string, unknown> {
   translation: string;
   size: "quick" | "full";
   connections: Connection[];
+  /** Chosen in 0.1.0 for all devices; each device now has its own choice. */
   speechPlugin: string;
+  includeKnown: boolean;
   showTranslations: boolean;
   showReadings: boolean;
 }
@@ -136,6 +139,8 @@ export function readSettings(data: unknown): Settings {
     size: raw.size === "full" ? "full" : "quick",
     connections: readConnections(raw.connections),
     speechPlugin: typeof raw.speechPlugin === "string" ? raw.speechPlugin : "",
+    includeKnown:
+      typeof raw.includeKnown === "boolean" ? raw.includeKnown : true,
     showTranslations:
       typeof raw.showTranslations === "boolean" ? raw.showTranslations : true,
     showReadings:
@@ -209,6 +214,10 @@ export class SettingsTab extends PluginSettingTab {
     this.aiSettings.close();
   }
 
+  refresh(): void {
+    if (this.containerEl.isConnected) this.redraw();
+  }
+
   override display(): void {
     this.containerEl.empty();
     for (const definition of this.definitions()) {
@@ -257,8 +266,22 @@ export class SettingsTab extends PluginSettingTab {
       .setDesc(t("folderInfo"))
       .addText((input) =>
         input.setValue(language.folder).onChange(async (value) => {
-          if (!path(value)) return;
-          language.folder = folderPath(value);
+          const text = value.replaceAll("\\", "/");
+          const valid =
+            path(text) &&
+            folderPath(text)
+              .split("/")
+              .every(
+                (part, index, parts) =>
+                  (!part && parts.length === 1) ||
+                  validFolder(part) ||
+                  this.app.vault.getFolderByPath(
+                    parts.slice(0, index + 1).join("/"),
+                  ),
+              );
+          row.setDesc(t(valid ? "folderInfo" : "badFolder"));
+          if (!valid) return;
+          language.folder = folderPath(text);
           await this.persist();
         }),
       )
@@ -334,19 +357,16 @@ export class SettingsTab extends PluginSettingTab {
 
   private speech(speech: Setting): void {
     const voices = speechOffers(this.app);
+    const chosen = chosenSpeech(this.app, this.settings.speechPlugin);
     if (!voices.length) speech.setDesc(t("noSpeech"));
     speech.addDropdown((select) => {
       select.addOption("", t("automatic"));
       for (const offer of voices) select.addOption(offer.id, offer.name);
-      if (
-        this.settings.speechPlugin &&
-        !voices.some(({ id }) => id === this.settings.speechPlugin)
-      )
-        select.addOption(this.settings.speechPlugin, t("unavailable"));
-      select.setValue(this.settings.speechPlugin).onChange(async (value) => {
-        this.settings.speechPlugin = value;
-        await this.persist();
-      });
+      if (chosen && !voices.some(({ id }) => id === chosen))
+        select.addOption(chosen, t("unavailable"));
+      select
+        .setValue(chosen)
+        .onChange((value) => chooseSpeech(this.app, value));
     });
   }
 

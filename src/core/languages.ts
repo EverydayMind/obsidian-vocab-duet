@@ -23,7 +23,7 @@ const instructions = {
 export function languageTag(text: string): string | undefined {
   const tag = text.trim();
   const shape =
-    /^(?:[a-z]{2,3}|[a-z]{5,8})(?:-[a-z]{4})?(?:-(?:[a-z]{2}|[0-9]{3}))?$/iu;
+    /^(?:[a-z]{2,3}|[a-z]{5,8})(?:-[a-z]{4})?(?:-(?:[a-z]{2}|[0-9]{3}))?(?:-(?:[a-z0-9]{5,8}|[0-9][a-z0-9]{3}))*$/iu;
   if (!shape.test(tag)) return;
   try {
     const canonical = new Intl.Locale(tag).baseName;
@@ -116,7 +116,8 @@ export function speechLocale(tag: string): string {
 }
 
 export function languageInstructions(tag: string): Language {
-  if (tag === "en" || tag === "ja") return instructions[tag];
+  if (tag === "en" || tag === "en-US") return instructions.en;
+  if (primary(tag) === "ja") return instructions.ja;
   const name = languageName(tag, "en");
   return {
     style: `Contemporary spoken ${name} as natives really use it with each other: the everyday words, contractions, particles and short natural replies of conversation, with the politeness that fits the relationship. Never stiff textbook sentences that nobody says out loud.`,

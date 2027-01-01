@@ -189,6 +189,16 @@ test.each([
   });
 });
 
+test("keeps the name of a folder that exists or has two spaces", async () => {
+  const { saver, app } = fixture();
+  await app.vault.createFolder("Words #1");
+  for (const path of ["Words #1/charge.md", "My  words/charge.md"])
+    expect(await planned(saver, path, true)).toMatchObject({ path });
+  expect(await saver.plan("Words #2/charge.md", true, block)).toMatchObject({
+    problem: "badPath",
+  });
+});
+
 test("rejects a case collision both during the preview and at the click", async () => {
   const { saver, create } = fixture();
   const plan = await planned(saver, "Words/charge.md", true);

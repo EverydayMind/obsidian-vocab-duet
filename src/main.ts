@@ -7,6 +7,7 @@ import { Library } from "./library";
 import { NoteView } from "./note-view";
 import { Controller } from "./panel/controller";
 import { PanelView, viewType } from "./panel/view";
+import { chosenSpeech } from "./plugins";
 import { Saver } from "./save";
 import {
   currentNote,
@@ -23,6 +24,11 @@ export default class VocabDuetPlugin extends Plugin {
   http: Http = http;
   private trashModal?: ConfirmTrash;
   private disposed = false;
+  private reload = async () => {};
+
+  override async onExternalSettingsChange(): Promise<void> {
+    await this.reload();
+  }
 
   override async onload(): Promise<void> {
     const settings = readSettings(await this.loadData());
@@ -69,7 +75,7 @@ export default class VocabDuetPlugin extends Plugin {
     const speech = new Speech(
       app,
       this.manifest.id,
-      () => settings.speechPlugin,
+      () => chosenSpeech(app, settings.speechPlugin),
       () => windows.documents,
     );
     const saver = new Saver(
@@ -110,19 +116,31 @@ export default class VocabDuetPlugin extends Plugin {
     this.registerMarkdownPostProcessor((element, ctx) =>
       notes.process(element, ctx),
     );
-    this.addSettingTab(
-      new SettingsTab(
-        app,
-        this,
-        settings,
-        ai,
-        async () => {
-          controller.settingsChanged();
-          await persist();
-        },
-        () => library.scanAll(),
-      ),
+    const tab = new SettingsTab(
+      app,
+      this,
+      settings,
+      ai,
+      async () => {
+        controller.settingsChanged();
+        await persist();
+      },
+      () => library.scanAll(),
     );
+    this.addSettingTab(tab);
+    // Another device changed the synced settings.
+    this.reload = async () => {
+      await settingsWrite;
+      const data: unknown = await this.loadData();
+      if (this.disposed || !data) return;
+      const { connections, notes } = settings;
+      Object.assign(settings, readSettings(data));
+      settings.notes = [...new Set([...notes, ...settings.notes])];
+      for (const { id } of connections) ai.update(id);
+      windows.update();
+      controller.settingsChanged();
+      tab.refresh();
+    };
     this.registerEvent(
       vault.on("rename", (file, oldPath) => {
         saver.renamed(oldPath, file.path);

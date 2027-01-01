@@ -14,6 +14,10 @@ export function noteName(query: string): string {
   return short || "vocab";
 }
 
+export function validFolder(name: string): boolean {
+  return !name.startsWith(".") && noteName(name) === name.replace(/\s+/gu, " ");
+}
+
 type OpenBlock =
   "code" | "comment" | "frontmatter" | "html-comment" | "math" | null;
 

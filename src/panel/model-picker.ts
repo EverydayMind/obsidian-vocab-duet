@@ -8,7 +8,12 @@ import {
 import type { Ai } from "../ai";
 import { AiError } from "../ai/formats";
 import type { ListedModel } from "../ai/models";
-import { connectionName, sameModel, type Connection } from "../ai/services";
+import {
+  connectionName,
+  editableAddress,
+  sameModel,
+  type Connection,
+} from "../ai/services";
 import { t } from "../i18n";
 
 interface Choice extends ListedModel {
@@ -131,7 +136,13 @@ export class ModelPicker extends FuzzySuggestModal<Choice> {
         if (
           connection.kind === "chatgpt" ||
           (problem && !failed) ||
-          (!failed && models && matches.length)
+          (!failed &&
+            models &&
+            matches.some(
+              ({ item }) =>
+                !editableAddress(connection.kind) ||
+                item.connection === connection.id,
+            ))
         )
           return [];
         const item = {

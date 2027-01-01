@@ -107,7 +107,7 @@ test("reads rendered entries in edited order", () => {
       { depth: 0, text: "🎬 장소" },
       { depth: 1, text: "A. 네" },
       { depth: 0, text: "📖 **{予約|よやく}**" },
-      { depth: 1, text: "Q. 질문?" },
+      { depth: 1, text: "Q : 질문?" },
     ]),
   ).toMatchObject({
     usage: { word: "予約", meaning: "값 · 뒤" },

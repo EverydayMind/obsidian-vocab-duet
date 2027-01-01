@@ -10,7 +10,7 @@ await suite(
     pluginData: {
       "vocab-duet": {
         ...KOREAN_TRANSLATION,
-        connections: [{ id: "openai", kind: "openai", secret: "test-openai" }],
+        connections: [{ id: "gemini", kind: "gemini", secret: "test-gemini" }],
       },
     },
     files: { "a.md": "A note.\n" },
@@ -24,6 +24,8 @@ await suite(
       await app.press(".vocab-duet-search input[type='text']");
       await app.type("charge");
       await app.key("Enter");
+      // The synced service has no key on this phone yet.
+      await app.atText(".vocab-duet-panel button", "Open settings");
       await app.pressText(".vocab-duet-panel button", "Paste answer");
       await app.press(".vocab-duet-request textarea");
       await app.type(CHARGE);
@@ -63,7 +65,7 @@ await suite(
     },
     "selects an API-key model and generates answers on mobile": async (app) => {
       await app.run((answer) => {
-        window.app.secretStorage.setSecret("test-openai", "mobile-key");
+        window.app.secretStorage.setSecret("test-gemini", "mobile-key");
         window.mobileCalls = [];
         window.app.plugins.plugins["vocab-duet"].http = async (request) => {
           window.mobileCalls.push(request);

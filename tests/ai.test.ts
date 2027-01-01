@@ -25,7 +25,7 @@ const completed = JSON.stringify({
 
 test("makes the three wire bodies with the full schema instruction", () => {
   const messages = [{ role: "system", content: system }, user];
-  expect(wireRequest("openai", "one", input)).toEqual({
+  expect(wireRequest("gemini", "one", input)).toEqual({
     path: "/chat/completions",
     body: { model: "one", messages, response_format: structure },
   });
@@ -45,7 +45,7 @@ test("makes the three wire bodies with the full schema instruction", () => {
       output_config: { format: { type: "json_schema", schema } },
     },
   });
-  expect(wireRequest("chatgpt", "one", input)).toEqual({
+  const plan = {
     path: "/responses",
     body: {
       model: "one",
@@ -56,6 +56,12 @@ test("makes the three wire bodies with the full schema instruction", () => {
       store: false,
       stream: true,
     },
+  };
+  expect(wireRequest("chatgpt", "one", input)).toEqual(plan);
+  expect(wireRequest("openai", "one", input, false)).toEqual(plan);
+  expect(wireRequest("openai", "one", input).body).toEqual({
+    ...plan.body,
+    text: { format: { type: "json_schema", ...structure.json_schema } },
   });
 });
 
@@ -151,6 +157,28 @@ test("shows the detail of an error in a list or as plain text", () => {
     );
 });
 
+test("reads OpenAI's events and shows why one failed", () => {
+  const event = (value: object) => `data: ${JSON.stringify(value)}\n\n`;
+  expect(
+    readWireReply(
+      "openai",
+      event({ type: "response.output_text.delta", delta: "answer" }) +
+        event({ type: "response.completed", response: { output: [] } }),
+      "",
+    ),
+  ).toEqual({ text: "answer", truncated: false });
+  for (const failed of [
+    { type: "error", code: "x", message: "Key secret is over its limit." },
+    {
+      type: "response.failed",
+      response: { error: { message: "Key secret is over its limit." } },
+    },
+  ])
+    expect(() => readWireReply("openai", event(failed), "secret")).toThrow(
+      "The service rejected the request. Key … is over its limit.",
+    );
+});
+
 test("separates connection errors from HTTP responses", async () => {
   const http = vi
     .fn<Http>()
@@ -171,7 +199,7 @@ test("fails on a 200 error and distinguishes length, refusal, and interrupted ou
   ).toThrow("Oops");
   expect(
     readWireReply(
-      "openai",
+      "gemini",
       '{"choices":[{"finish_reason":"length","message":{"content":[{"type":"text","text":"a"},{"type":"text","text":"b"}]}}]}',
       "",
     ),
@@ -188,26 +216,26 @@ test("fails on a 200 error and distinguishes length, refusal, and interrupted ou
   ).toThrow(/refused/u);
   expect(() =>
     readWireReply(
-      "openai",
+      "gemini",
       '{"choices":[{"finish_reason":"stop","message":{"content":"a","refusal":"no"}}]}',
       "",
     ),
   ).toThrow(/refused/u);
   expect(() =>
     readWireReply(
-      "openai",
+      "gemini",
       '{"choices":[{"finish_reason":"content_filter","message":{"content":"a"}}]}',
       "",
     ),
   ).toThrow(/refused/u);
   expect(() =>
     readWireReply(
-      "openai",
+      "gemini",
       '{"choices":[{"finish_reason":"error","message":{"content":"partial"}}]}',
       "",
     ),
   ).toThrow(/interrupted/u);
-  expect(() => readWireReply("openai", "{}", "")).toThrow(/interrupted/u);
+  expect(() => readWireReply("gemini", "{}", "")).toThrow(/interrupted/u);
   expect(
     readWireReply(
       "server",
@@ -276,6 +304,17 @@ test("validates and reduces addresses, and keeps only connection fields", () => 
       local,
     ]),
   ).toEqual([{ id: "openai", kind: "openai" }, local]);
+  expect(
+    readConnections([
+      { kind: "lmstudio", secret: "token" },
+      { kind: "ollama", secret: "token", address: "http://192.168.0.2:11434/" },
+      { ...local, address: "http://192.168.0.2:8000" },
+    ]),
+  ).toEqual([
+    { id: "lmstudio", kind: "lmstudio", secret: "token" },
+    { id: "ollama", kind: "ollama", address: "http://192.168.0.2:11434/v1" },
+    { ...local, address: "http://192.168.0.2:8000" },
+  ]);
 });
 
 test("filters real list shapes by text modality and whole words", async () => {

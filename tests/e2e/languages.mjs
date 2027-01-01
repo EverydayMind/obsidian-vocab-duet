@@ -116,6 +116,14 @@ await suite(
         );
         await offerSpeech(app, "fr");
         await app.open(NOTE, { mode: "preview", wait: PLAY });
+        equal(
+          await app.run(() =>
+            [...document.querySelectorAll(".markdown-preview-view [lang]")].map(
+              ({ lang }) => lang,
+            ),
+          ),
+          ["fr", "fr", "fr", "fr"],
+        );
         await app.press(PLAY);
         const [call] = await played(app);
         equal(
@@ -169,6 +177,39 @@ await suite(
         await app.press(PLAY);
         const [call] = await played(app);
         equal(call.items[0].lang, "fr");
+      },
+
+    "takes settings that another device synced and keeps them on the next save":
+      async (app) => {
+        const file = ".obsidian/plugins/vocab-duet/data.json";
+        const data = JSON.parse(await app.read(file));
+        app.write(file, {
+          ...data,
+          languages: [...data.languages, { code: "it", folder: "Italian" }],
+          connections: [{ id: "ollama", kind: "ollama" }],
+        });
+        await app.until(
+          (selector) =>
+            [...document.querySelector(selector).options].some(
+              ({ value }) => value === "it",
+            ),
+          [SELECT],
+        );
+        await app.run((selector) => {
+          const select = document.querySelector(selector);
+          select.value = "it";
+          select.dispatchEvent(new Event("change"));
+        }, SELECT);
+        await app.press(".vocab-duet-search input");
+        await app.type("prenotare");
+        await app.key("Enter");
+        await app.until(async () => {
+          const text = await window.app.vault.adapter.read(
+            ".obsidian/plugins/vocab-duet/data.json",
+          );
+          const { language, connections } = JSON.parse(text);
+          return language === "it" && connections[0]?.kind === "ollama";
+        });
       },
   },
 );

@@ -259,18 +259,22 @@ export class ChatGpt {
     });
   }
 
-  async signOut(): Promise<boolean> {
+  /** `forget` also deletes the account that a new sign-in would reuse. */
+  async signOut(forget = false): Promise<boolean> {
     this.cancelSignIn();
     this.pendingClient = undefined;
     return this.locked(async () => {
       const record = this.read();
       const account = record?.account;
-      if (!record || !account?.session) return true;
-      const { refreshToken } = account.session;
+      if (!record || !account) return true;
+      const { session } = account;
       delete account.session;
+      if (forget) delete record.account;
       this.save(record);
       this.changed();
-      return revoke(this.http, account.clientId, refreshToken);
+      return session
+        ? revoke(this.http, account.clientId, session.refreshToken)
+        : true;
     });
   }
 
@@ -314,8 +318,10 @@ export class ChatGpt {
     if (
       rejected &&
       (observed.id !== rejected.id || Date.now() - rejected.obtainedAt <= 60000)
-    )
+    ) {
+      this.replace(rejected);
       throw new SessionEnded();
+    }
     if (
       !rejected &&
       observed.expiresAt - Date.now() > (observed.refreshToken ? 120000 : 0)
@@ -365,6 +371,8 @@ export class ChatGpt {
     const renewed = await this.acquire(session);
     signal?.throwIfAborted();
     if (this.available().session.id !== renewed.id) throw new SessionEnded();
-    return send(renewed.accessToken);
+    const last = await send(renewed.accessToken);
+    if (last.status === 401) this.replace(renewed);
+    return last;
   }
 }

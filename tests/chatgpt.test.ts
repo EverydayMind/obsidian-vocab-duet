@@ -284,7 +284,7 @@ test.each([90000, 20000])(
       .mockResolvedValueOnce(response({ error: { message: "private" } }, 401))
       .mockResolvedValueOnce(rotated)
       .mockResolvedValueOnce({ status: 200, text: done });
-    const { ai } = connected(http, 600000, obtainedAgo);
+    const { ai, secrets } = connected(http, 600000, obtainedAgo);
     const result = await ai.generate(input);
     if (obtainedAgo > 60000) {
       expect(result).toMatchObject({ ok: true, text: "final" });
@@ -298,9 +298,25 @@ test.each([90000, 20000])(
         message: expect.stringMatching(/sign in/iu) as unknown,
       });
       expect(http).toHaveBeenCalledOnce();
+      expect(ai.chatgpt.view().signedIn).toBe(false);
+      expect(secrets.get(secretId)).toContain("learner@example.test");
     }
   },
 );
+
+test("asks for a new sign-in when a renewed token is refused too", async () => {
+  const refused = response({ error: {} }, 401);
+  const http = vi
+    .fn<Http>()
+    .mockResolvedValueOnce(refused)
+    .mockResolvedValueOnce(rotated)
+    .mockResolvedValueOnce(refused);
+  const { ai } = connected(http, 600000);
+  expect(await ai.generate(input)).toMatchObject({
+    message: expect.stringMatching(/sign in/iu) as unknown,
+  });
+  expect(ai.chatgpt.view().signedIn).toBe(false);
+});
 
 test("signing out during refresh revokes the rotated token and clears only the session", async () => {
   let finish!: (result: Awaited<ReturnType<Http>>) => void;
@@ -328,6 +344,14 @@ test("signing out during refresh revokes the rotated token and clears only the s
   });
   expect(secrets.get(secretId)).toContain("learner@example.test");
   expect(secrets.get(secretId)).not.toMatch(/new-refresh|session/u);
+});
+
+test("forgets the account when the service is removed", async () => {
+  const http = vi.fn<Http>().mockResolvedValue(response({}, 503));
+  const { ai, secrets } = connected(http);
+  expect(await ai.chatgpt.signOut(true)).toBe(false);
+  expect(secrets.get(secretId)).not.toMatch(/learner|old-|client/u);
+  expect(await ai.chatgpt.signOut(true)).toBe(true);
 });
 
 test("does not send a refresh token to a foreign revocation endpoint", async () => {
