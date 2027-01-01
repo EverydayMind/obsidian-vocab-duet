@@ -37,6 +37,21 @@ function fixture() {
   return { ...vault, controller, generate, cancel, settings };
 }
 
+test("looks up the same word in the callout language without changing the chosen language", async () => {
+  const { controller, settings } = fixture();
+  settings.languages.push({ code: "es", folder: "Vocabulary/Spanish" });
+  await controller.setLanguage("en");
+  await controller.useSelected({ text: "radio" });
+  expect(controller.newPath).toBe("Vocabulary/English/radio.md");
+  await controller.useSelected({ text: "radio", language: "es-MX" });
+  expect(controller.newPath).toBe("Vocabulary/Spanish/radio.md");
+  expect(controller.language).toBe("es");
+  expect(settings.language).toBe("en");
+  expect(controller.languagePicked).toBe(true);
+  await controller.useSelected({ text: "radio" });
+  expect(controller.newPath).toBe("Vocabulary/English/radio.md");
+});
+
 function reply(word: string, question: string, reading = ""): string {
   return JSON.stringify({
     understood: true,

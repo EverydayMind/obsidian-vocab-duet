@@ -70,6 +70,31 @@ function scriptPattern(
   }
 }
 
+export function hasScriptLetter(text: string, tag: string): boolean {
+  const patterns = scripts(tag).map((script) =>
+    scriptPattern(script, "Script_Extensions"),
+  );
+  return (
+    !patterns.length ||
+    [...text].some(
+      (char) => /\p{L}/u.test(char) && patterns.some((re) => re?.test(char)),
+    )
+  );
+}
+
+export function learningLanguage(
+  tag: string,
+  languages: readonly string[],
+): string | undefined {
+  if (languages.includes(tag)) return tag;
+  const { language, script } = new Intl.Locale(tag).maximize();
+  const matches = languages.filter((code) => {
+    const locale = new Intl.Locale(code).maximize();
+    return locale.language === language && locale.script === script;
+  });
+  return matches.length === 1 ? matches[0] : undefined;
+}
+
 export function scriptCheck(language: string, translation: string) {
   const learned = scripts(language);
   const translated = scripts(translation);

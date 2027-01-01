@@ -4,10 +4,12 @@ import {
   type Editor,
   type WorkspaceLeaf,
 } from "obsidian";
-import { cleanQuery } from "./core/languages";
+import { cleanQuery, languageTag } from "./core/languages";
+import { selectionLanguage } from "./core/text-language";
 
 export interface SelectedWord {
   text: string;
+  language?: string;
 }
 
 export function currentNote(app: App): string {
@@ -17,7 +19,16 @@ export function currentNote(app: App): string {
 
 export function editorWord(editor: Editor): SelectedWord | undefined {
   const text = editor.getSelection();
-  return cleanQuery(text).ok ? { text } : undefined;
+  if (!cleanQuery(text).ok) return;
+  const from = editor.getCursor("from");
+  const to = editor.getCursor("to");
+  const last = to.line > from.line && to.ch === 0 ? to.line - 1 : to.line;
+  const language = selectionLanguage(
+    editor.getValue().split(/\r?\n/u),
+    from.line,
+    last,
+  );
+  return { text, language };
 }
 
 export function markdownLeaf(
@@ -37,6 +48,28 @@ export function markdownLeaf(
 }
 
 const embed = ".internal-embed";
+
+function readingLanguage(range: Range): string | undefined {
+  const element = (node: Node) =>
+    node.nodeType === Node.ELEMENT_NODE
+      ? (node as Element)
+      : node.parentElement;
+  const from = element(range.startContainer);
+  const to = element(range.endContainer);
+  const mark = from?.closest("[lang]");
+  const callout = from?.closest(".callout");
+  if (
+    !callout?.matches('.callout[data-callout^="vocab-" i]') ||
+    from?.closest(embed) ||
+    to?.closest(embed) ||
+    !mark ||
+    !callout.contains(mark) ||
+    to?.closest("[lang]") !== mark ||
+    to.closest(".callout") !== callout
+  )
+    return;
+  return languageTag(mark.getAttribute("lang") ?? "");
+}
 
 const overlay = ".prompt, .menu, .modal";
 
@@ -78,7 +111,7 @@ export class SelectedWords {
           !fragment.querySelector(embed) &&
           !origin.closest("rt, rp, button")
         ) {
-          this.recent.set(doc, { text });
+          this.recent.set(doc, { text, language: readingLanguage(range) });
           return;
         }
       }

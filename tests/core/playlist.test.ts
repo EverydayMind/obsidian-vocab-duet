@@ -4,8 +4,48 @@ import {
   groupItems,
   headwordItem,
   lineItem,
+  passageItems,
 } from "../../src/core/playlist";
+import { align } from "../../src/core/markup";
 import { group, usage } from "./examples";
+
+test("splits a passage into sentences and pauses longer between paragraphs", () => {
+  const first = passageItems(
+    [
+      { text: "今日は" },
+      ...align("漢字", "かんじ"),
+      { text: "です。 また会いました。" },
+    ],
+    "ja",
+  );
+  const second = passageItems([{ text: "次です。" }], "ja");
+  const items = [...first, ...second];
+  expect(
+    items.map(({ text, lang, pauseAfterMs }) => [text, lang, pauseAfterMs]),
+  ).toEqual([
+    ["今日は漢字です。", "ja-JP", 350],
+    ["また会いました。", "ja-JP", 1000],
+    ["次です。", "ja-JP", 1000],
+  ]);
+  expect(first[0]?.pronunciation?.segments).toEqual([
+    { text: "今日は" },
+    { text: "漢字", reading: "かんじ" },
+    { text: "です。" },
+  ]);
+  expect(first[1]?.pronunciation).toBeUndefined();
+  expect(passageItems([{ text: "한국어 메모." }], "es")).toEqual([]);
+});
+
+test("splits long text without cutting surrogate pairs", () => {
+  const text = "a" + "𠮷".repeat(2000);
+  const items = passageItems([{ text }], "ja");
+  expect(items.map((item) => item.text).join("")).toBe(text);
+  expect(
+    items.every(
+      (item) => item.text.length <= 2000 && !/[\uD800-\uDFFF]/u.test(item.text),
+    ),
+  ).toBe(true);
+});
 
 test("casts different voices for the two speakers", () => {
   expect(cast("any", "female")).toEqual({ question: "male", answer: "female" });

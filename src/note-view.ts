@@ -1,11 +1,13 @@
 import {
+  Component,
   MarkdownRenderChild,
+  MarkdownRenderer,
   MarkdownView,
   type App,
   type MarkdownPostProcessorContext,
 } from "obsidian";
 import { queryKey } from "./core/languages";
-import { align } from "./core/markup";
+import { align, type Segment } from "./core/markup";
 import {
   calloutLanguage,
   entryMarker,
@@ -14,13 +16,17 @@ import {
   type Entry,
   type SavedBlock,
 } from "./core/note-format";
+import { editorPassage } from "./core/text-language";
 import type { LanguageCode } from "./core/types";
+import { t } from "./i18n";
 import type { Library } from "./library";
 import { appendSegments, playButton, translation } from "./render";
 import { markdownLeaf } from "./selected-word";
+import { SPEECH_PLAYBACK_LIMITS } from "../contracts/speech-playback-v1";
 import {
   spokenDialogue,
   spokenHeadword,
+  spokenParagraph,
   type Playback,
   type Speech,
   type Spoken,
@@ -55,9 +61,10 @@ function rubies(element: HTMLElement, restore: (() => void)[]): void {
   const nodes: Text[] = [];
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     const parent = node.parentElement;
+    const item = parent?.closest("li");
     if (
       !parent ||
-      (parent.closest("li") && parent.closest("li") !== element) ||
+      (item && item !== element && element.contains(item)) ||
       parent.closest("ruby, button, code, pre") ||
       !node.textContent?.includes("{")
     )
@@ -80,6 +87,56 @@ function rubies(element: HTMLElement, restore: (() => void)[]): void {
     node.replaceWith(span);
     restore.push(() => span.replaceWith(node));
   }
+}
+
+function segmentsOf(node: Node): Segment[] {
+  if (node.nodeType === Node.TEXT_NODE) {
+    const text = (node.textContent ?? "").replace(/\s+/gu, " ");
+    const newLine = node.previousSibling?.nodeName === "BR";
+    return [{ text: newLine ? text.trimStart() : text }];
+  }
+  if (node.nodeType !== Node.ELEMENT_NODE) return [];
+  const element = node as Element;
+  if (element.matches("button, rt, rp")) return [];
+  if (element.matches("br")) return [{ text: " " }];
+  const segments = [...element.childNodes].flatMap(segmentsOf);
+  const reading =
+    element.matches("ruby") && element.querySelector("rt")?.textContent?.trim();
+  return reading
+    ? [{ text: segments.map(({ text }) => text).join(""), reading }]
+    : segments;
+}
+
+interface Paragraph {
+  element: HTMLElement;
+  lines: Spoken[];
+}
+
+/** The paragraphs in the language of a callout without any dialogue. */
+function passage(
+  callout: HTMLElement,
+  language: LanguageCode,
+  path: string,
+  position: number | undefined,
+  restore: (() => void)[] = [],
+): Paragraph[] {
+  return [
+    ...callout.querySelectorAll<HTMLElement>(":scope > .callout-content > p"),
+  ]
+    .map((element, index) => {
+      rubies(element, restore);
+      const segments = segmentsOf(element);
+      const identity = [position, index, segments.map(({ text }) => text)];
+      const lines = spokenParagraph(segments, language, path, identity);
+      return { element, lines };
+    })
+    .filter(({ lines }) => lines.length);
+}
+
+function passageLines(paragraphs: Paragraph[]): Spoken[] {
+  return paragraphs
+    .flatMap(({ lines }) => lines)
+    .slice(0, SPEECH_PLAYBACK_LIMITS.items);
 }
 
 function blockLines(block: SavedBlock, path: string): Spoken[] {
@@ -174,10 +231,15 @@ export class NoteView {
       block?.query ??
       (key === queryKey(name.replace(/-/g, " ")) ? "" : renderedTitle);
     const { usage, dialogues } = readEntries(entries, titleText);
-    if (!usage && !dialogues.length) return;
+    const restore: (() => void)[] = [];
+    const paragraphs =
+      usage || dialogues.length
+        ? []
+        : passage(callout, language, ctx.sourcePath, position, restore);
+    if (!usage && !dialogues.length && !paragraphs.length) return;
     const child = new RenderedNote(callout);
     this.rendered.set(callout, child);
-    child.restore.push(() => this.rendered.delete(callout));
+    child.restore.push(() => this.rendered.delete(callout), ...restore);
     ctx.addChild(child);
 
     const sourcePath = ctx.sourcePath;
@@ -185,19 +247,29 @@ export class NoteView {
       parent: HTMLElement,
       kind: Playback["kind"],
       lines: Spoken[],
+      label?: string,
     ) => {
       if (!lines.length) return;
-      const element = playButton(parent, kind, () => {
+      const play = () =>
         this.speech.play({
           kind,
           lines,
           path: sourcePath,
           leaf: markdownLeaf(this.app, callout),
         });
-      });
+      const element = playButton(parent, kind, play, label);
       const list = parent.querySelector(":scope > ul, :scope > ol");
       if (list) parent.insertBefore(element, list);
       child.restore.push(() => element.remove());
+    };
+    const mark = (element: HTMLElement, key?: string) => {
+      element.lang = language;
+      if (key) element.dataset.vocabLine = key;
+      child.restore.push(() => {
+        element.removeAttribute("lang");
+        delete element.dataset.vocabLine;
+        element.classList.remove("vocab-duet-playing");
+      });
     };
     const bind = (
       element: HTMLElement,
@@ -222,19 +294,20 @@ export class NoteView {
         const wrapper = text;
         child.restore.push(() => wrapper.replaceWith(...wrapper.childNodes));
       }
-      text.dataset.vocabLine = line.key;
-      text.lang = language;
-      const row = text;
-      child.restore.push(() => {
-        delete row.dataset.vocabLine;
-        row.removeAttribute("lang");
-        row.classList.remove("vocab-duet-playing");
-      });
+      mark(text, line.key);
       button(text, kind, [line]);
     };
+    for (const { element, lines } of paragraphs) {
+      mark(element, lines[0]?.key);
+      if (paragraphs.length > 1 || !title)
+        button(element, "line", lines, t("playParagraph"));
+    }
+    if (title && paragraphs.length) {
+      mark(title);
+      button(title, "word", passageLines(paragraphs), t("playPassage"));
+    }
     if (title && titleText && usage) {
-      title.lang = language;
-      child.restore.push(() => title.removeAttribute("lang"));
+      mark(title);
       button(
         title,
         "word",
@@ -314,6 +387,13 @@ export class NoteView {
         if (!checking) this.speech.play({ kind, lines, path, leaf: view.leaf });
         return true;
       }
+      const passage =
+        kind === "word" &&
+        editorPassage(view.editor.getValue().split("\n"), cursor);
+      if (passage) {
+        if (!checking) void this.playPassage(view, path, passage);
+        return true;
+      }
     }
     const buttons = [
       ...view.contentEl.querySelectorAll<HTMLButtonElement>(
@@ -331,6 +411,32 @@ export class NoteView {
     });
     if (button && !checking) button.click();
     return !!button;
+  }
+
+  /** The editor has only the source of the text around the cursor. */
+  private async playPassage(
+    view: MarkdownView,
+    path: string,
+    { first, lines }: { first: number; lines: string[] },
+  ): Promise<void> {
+    const element = createDiv();
+    const component = new Component();
+    await MarkdownRenderer.render(
+      this.app,
+      lines.join("\n"),
+      element,
+      path,
+      component,
+    );
+    const callout = element.querySelector<HTMLElement>(selector);
+    const language = calloutLanguage(callout?.dataset.callout ?? "");
+    if (!callout || !language || this.disposed) return;
+    this.speech.play({
+      kind: "word",
+      lines: passageLines(passage(callout, language, path, first)),
+      path,
+      leaf: view.leaf,
+    });
   }
 
   dispose(): void {

@@ -1,6 +1,11 @@
 import type { DraftRow } from "../core/compare";
 import { compareDraft, groupUsages } from "../core/compare";
-import { cleanQuery, detect, scriptCheck } from "../core/languages";
+import {
+  cleanQuery,
+  detect,
+  learningLanguage,
+  scriptCheck,
+} from "../core/languages";
 import { parseMarkup } from "../core/markup";
 import { formatGroups } from "../core/note-format";
 import { buildRequest, requestAsText } from "../core/prompt";
@@ -67,6 +72,7 @@ export class Controller {
   saving = false;
 
   private editedPath = false;
+  private languageBeforeMark?: LanguageCode;
   private createdPath?: string;
   private revision = 0;
   private findRevision = 0;
@@ -130,6 +136,7 @@ export class Controller {
 
   setWord(word: string): void {
     if (word === this.word) return;
+    this.restoreLanguage();
     this.reset();
     this.word = word;
     if (!this.languagePicked)
@@ -142,9 +149,27 @@ export class Controller {
     this.notify();
   }
 
-  async useSelected({ text }: SelectedWord): Promise<void> {
-    this.setWord(text);
+  async useSelected({ text, language }: SelectedWord): Promise<void> {
+    const marked = language && learningLanguage(language, this.languages);
+    if (marked) {
+      this.languageBeforeMark ??= this.language;
+      if (text !== this.word || marked !== this.language) this.reset();
+      this.word = text;
+      this.language = marked;
+    } else {
+      if (this.restoreLanguage()) this.reset();
+      this.setWord(text);
+    }
     await this.find();
+  }
+
+  private restoreLanguage(): boolean {
+    if (!this.languageBeforeMark) return false;
+    this.language = this.languages.includes(this.languageBeforeMark)
+      ? this.languageBeforeMark
+      : this.settings.language;
+    this.languageBeforeMark = undefined;
+    return true;
   }
 
   async setLanguage(language: LanguageCode): Promise<void> {
@@ -154,6 +179,7 @@ export class Controller {
   }
 
   private changeLanguage(language: LanguageCode): void {
+    this.languageBeforeMark = undefined;
     this.languagePicked = true;
     this.language = language;
     this.settings.language = language;
@@ -173,6 +199,8 @@ export class Controller {
   }
 
   settingsChanged(): void {
+    if (!this.languages.includes(this.language) && this.restoreLanguage())
+      this.reset();
     if (!this.languages.includes(this.language)) {
       this.changeLanguage(this.languages[0]!);
       return;
@@ -230,7 +258,7 @@ export class Controller {
     this.query = query;
     this.word = query;
     this.queryProblem = undefined;
-    if (this.settings.language !== language) {
+    if (!this.languageBeforeMark && this.settings.language !== language) {
       this.settings.language = language;
       void this.persist();
     }

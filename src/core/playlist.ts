@@ -3,7 +3,7 @@ import type {
   SpeechPronunciation,
   SpeechVoiceHint,
 } from "../../contracts/speech-playback-v1/index";
-import { speechLocale } from "./languages";
+import { hasScriptLetter, speechLocale } from "./languages";
 import { align, parseMarkup, type Segment } from "./markup";
 import type { Dialogue, LanguageCode, Usage, UsageGroup } from "./types";
 
@@ -54,6 +54,56 @@ export function lineItem(
   const readings = pronunciation(segments);
   if (readings) item.pronunciation = readings;
   return item;
+}
+
+function sentences(text: string, language: string): string[] {
+  const segmenter = new Intl.Segmenter(language, { granularity: "sentence" });
+  // At most 1,000 characters, so that even pairs of code units stay in the limit.
+  return Array.from(
+    segmenter.segment(text),
+    ({ segment }) => segment.match(/[^]{1,1000}(?:\s|$)|[^]{1,1000}/gu) ?? [],
+  ).flat();
+}
+
+function slice(segments: readonly Segment[], from: number, to: number) {
+  let at = 0;
+  return segments.flatMap((segment): Segment[] => {
+    const text = segment.text.slice(
+      Math.max(0, from - at),
+      Math.max(0, to - at),
+    );
+    at += segment.text.length;
+    return text ? [text === segment.text ? segment : { text }] : [];
+  });
+}
+
+/** One item for each sentence of a paragraph. */
+export function passageItems(
+  segments: readonly Segment[],
+  language: LanguageCode,
+): SpeechItem[] {
+  const all = segments.map(({ text }) => text).join("");
+  if (!hasScriptLetter(all, language)) return [];
+  const items: SpeechItem[] = [];
+  let end = 0;
+  for (const sentence of sentences(all, language)) {
+    end += sentence.length;
+    const text = sentence.trim();
+    if (!text) continue;
+    const from = end - sentence.trimStart().length;
+    const item: SpeechItem = {
+      id: String(items.length),
+      text,
+      lang: speechLocale(language),
+      pauseAfterMs: 350,
+    };
+    const readings = pronunciation(slice(segments, from, from + text.length));
+    if (readings) item.pronunciation = readings;
+    items.push(item);
+  }
+  const last = items.at(-1);
+  if (last) last.pauseAfterMs = 1000;
+  return items;
 }
 
 export function headwordItem(

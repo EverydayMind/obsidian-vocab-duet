@@ -6,7 +6,8 @@ import type {
   SpeechPlayErrorCode,
   SpeechPlaybackProviderV1,
 } from "../contracts/speech-playback-v1";
-import { dialogueItems, headwordItem } from "./core/playlist";
+import type { Segment } from "./core/markup";
+import { dialogueItems, headwordItem, passageItems } from "./core/playlist";
 import type { Dialogue, LanguageCode, Usage } from "./core/types";
 import { t, type Message } from "./i18n";
 import { choose, speechOffers, type Offer } from "./plugins";
@@ -50,6 +51,18 @@ export function spokenDialogue(
 ): Spoken[] {
   return dialogueItems("dialogue", dialogue, language).map((item) =>
     spoken(item, path, item.id, [dialogue.question, dialogue.answer]),
+  );
+}
+
+/** The sentences of a paragraph, which all highlight the paragraph. */
+export function spokenParagraph(
+  segments: readonly Segment[],
+  language: LanguageCode,
+  path: string,
+  identity: unknown,
+): Spoken[] {
+  return passageItems(segments, language).map((item) =>
+    spoken(item, path, "paragraph", identity),
   );
 }
 
@@ -174,7 +187,9 @@ export class Speech {
     if (this.active !== active) return;
     if (event.type === "item-start") active.key = active.ids.get(event.itemId);
     else if (event.type === "item-end") {
-      if (active.key === active.ids.get(event.itemId)) active.key = undefined;
+      const next = active.ids.get(String(Number(event.itemId) + 1));
+      if (active.key === active.ids.get(event.itemId) && next !== active.key)
+        active.key = undefined;
     } else {
       this.active = undefined;
       if (event.type === "failed")

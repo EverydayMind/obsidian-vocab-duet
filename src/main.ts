@@ -1,8 +1,9 @@
-import { Notice, Plugin } from "obsidian";
+import { Notice, Plugin, type Editor } from "obsidian";
 import { Ai } from "./ai";
 import { http, type Http } from "./ai/http";
 import { ConfirmTrash } from "./confirm-trash";
 import { pluginName, t } from "./i18n";
+import { setLanguageMark } from "./language-mark";
 import { Library } from "./library";
 import { NoteView } from "./note-view";
 import { Controller } from "./panel/controller";
@@ -197,8 +198,26 @@ export default class VocabDuetPlugin extends Plugin {
         return !!word;
       },
     });
+    const setLanguage = (editor: Editor) =>
+      setLanguageMark(
+        app,
+        editor,
+        settings.languages.map(({ code }) => code),
+      );
+    this.addCommand({
+      id: "set-language",
+      name: t("setLanguage"),
+      editorCallback: setLanguage,
+    });
     this.registerEvent(
       workspace.on("editor-menu", (menu, editor) => {
+        if (editor.somethingSelected())
+          menu.addItem((item) =>
+            item
+              .setTitle(t("setLanguage"))
+              .setIcon("languages")
+              .onClick(() => setLanguage(editor)),
+          );
         const word = editorWord(editor);
         if (word)
           menu.addItem((item) =>
@@ -216,7 +235,7 @@ export default class VocabDuetPlugin extends Plugin {
     });
     this.addCommand({
       id: "play-word",
-      name: t("playWord"),
+      name: t("playWordOrPassage"),
       checkCallback: (checking) => notes.command("word", checking),
     });
     this.addCommand({

@@ -154,6 +154,7 @@ test("scan skips notes without callouts and registers ours", async () => {
   const ours = vault.create("elsewhere.md", block);
   const ordinary = vault.create("ordinary.md", "> [!note] Not ours");
   vault.create("not-indexed.md", block);
+  vault.create("passage.md", "> [!vocab-en] English\n> A paragraph.");
   vault.plain.add(vault.create("diary.md", "No callouts."));
   vault.callouts.add(ours);
   vault.callouts.add(ordinary);
@@ -165,6 +166,7 @@ test("scan skips notes without callouts and registers ours", async () => {
     "elsewhere.md",
     "ordinary.md",
     "not-indexed.md",
+    "passage.md",
   ]);
 });
 

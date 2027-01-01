@@ -146,7 +146,9 @@ export class Library {
         file instanceof TFile &&
         !known.has(file.path) &&
         this.hasCallout(file) &&
-        (await this.blocks(file)).length &&
+        (await this.blocks(file)).some(
+          ({ usage, dialogues }) => usage || dialogues.length,
+        ) &&
         !this.settings.notes.includes(file.path)
       ) {
         this.settings.notes.push(file.path);

@@ -53,10 +53,27 @@ You can also type a note without emoji. The callout title is the headword. Quest
 
 ```markdown
 > [!vocab-en] charge
+>
 > - Q: Do you charge extra?
 >   - 추가 요금이 있나요?
 > - A: Yes, it's fifty cents.
 ```
+
+### Passages
+
+Many languages share the same letters, so a speech plugin cannot always tell them apart. Put text that is not a dialogue into a Vocab Duet callout to give it a language. Each callout has its own, so one note can hold several languages.
+
+In the editor, place the cursor in a paragraph or select several paragraphs, run the command **Set language of selected text** and choose one of your learning languages. Use the same command to change or remove the language mark. You can also type the callout yourself:
+
+```markdown
+> [!vocab-es] español
+> La casa es grande. Vivimos aquí desde 2019.
+
+> [!vocab-fr] français
+> Il fait beau ce matin.
+```
+
+In reading view, use ▶ to play a paragraph or the whole passage. The speech plugin receives the language of each line. **Use selected word** also looks up the word in the language of the callout.
 
 ### Review
 
@@ -94,6 +111,8 @@ The panel shows which service or address gets the request. When you choose **Mak
 AI answers can contain mistakes. Check a dialogue before you learn it.
 
 ## For plugin developers
+
+Text in the learned language has a `lang` attribute in rendered notes, and the callout type carries the same tag in Markdown.
 
 - [`contracts/speech-playback-v1`](contracts/speech-playback-v1/README.md): offer your speech plugin.
 
