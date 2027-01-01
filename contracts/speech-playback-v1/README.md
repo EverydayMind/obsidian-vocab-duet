@@ -24,5 +24,5 @@ One Obsidian plugin (the caller) asks another (the provider) to read lines aloud
 ## Voices and privacy
 
 - The caller never chooses an engine, a service or a price, and it cannot pass a key or a consent.
-- A voice outside this computer is used only if the person has turned it on for other plugins, `sourcePath` is given and not excluded, and `localOnly` is not set. In all other cases the provider uses a local voice or answers `NO_VOICE`. It never changes to an outside voice because a local one failed.
+- A voice outside this computer is used only if the person has turned it on for other plugins, `sourcePath` is given and not excluded, and `localOnly` is not set. In all other cases the provider uses a local voice or answers `NO_VOICE`. If a setting or an exclusion of the person is the reason, it may answer `NOT_READY` instead, with a `message` that says so. It never changes to an outside voice because a local one failed.
 - `text` is what is read. Callers leave out translations, titles and paths.
