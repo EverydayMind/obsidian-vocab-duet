@@ -1,7 +1,7 @@
 {
 	"id": "vocab-duet",
 	"name": "Vocab Duet",
-	"version": "0.4.0",
+	"version": "0.5.0",
 	"minAppVersion": "1.11.5",
 	"description": "Create short dialogues for the languages you learn, save them in your notes, and review them by reading and listening.",
 	"author": "everydaymind",
