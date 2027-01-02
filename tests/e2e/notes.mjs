@@ -149,6 +149,20 @@ await suite(
       await app.until(() => !document.querySelector(".vocab-duet-playing"));
     },
 
+    "the same button plays again in the pause after the last line": async (
+      app,
+    ) => {
+      await app.press(kind("dialogue"));
+      const [call] = await played(app);
+      await app.run((id) => {
+        window.speak({ type: "item-start", itemId: id });
+        window.speak({ type: "item-end", itemId: id });
+      }, call.items.at(-1).id);
+      await app.press(kind("dialogue"));
+      equal((await played(app)).length, 1);
+      await app.run(() => window.speak({ type: "finished" }));
+    },
+
     "playing stops when its tab shows another note": async (app) => {
       await app.press(kind("dialogue"));
       await app.open("other.md", { mode: "preview" });

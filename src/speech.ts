@@ -190,7 +190,12 @@ export class Speech {
     if (event.type === "item-start") active.key = active.ids.get(event.itemId);
     else if (event.type === "item-end") {
       const next = active.ids.get(String(Number(event.itemId) + 1));
-      if (active.key === active.ids.get(event.itemId) && next !== active.key)
+      // Only the pause after the last line is left: the same button plays again.
+      if (next === undefined) this.active = undefined;
+      else if (
+        active.key === active.ids.get(event.itemId) &&
+        next !== active.key
+      )
         active.key = undefined;
     } else {
       this.active = undefined;
