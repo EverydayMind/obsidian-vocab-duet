@@ -1,30 +1,13 @@
-import { FuzzySuggestModal, Notice, type App, type Editor } from "obsidian";
-import { languageName } from "./core/languages";
+import { Notice, type App, type Editor } from "obsidian";
 import { languageMarkTarget, planLanguageMark } from "./core/text-language";
-import { t, uiLocale } from "./i18n";
+import { t } from "./i18n";
+import { ChooseLanguage, offeredLanguages } from "./settings";
 
-class LanguageMarkPicker extends FuzzySuggestModal<string | null> {
-  constructor(
-    app: App,
-    private choices: (string | null)[],
-    private current: string | undefined,
-    private apply: (tag: string | null) => void,
-  ) {
-    super(app);
-    this.setPlaceholder(t("setLanguage"));
-  }
+const remove = "";
 
-  getItems(): (string | null)[] {
-    return this.choices;
-  }
-
-  getItemText(tag: string | null): string {
-    if (tag === null) return t("removeLanguageMark");
-    return languageName(tag, uiLocale()) + (tag === this.current ? " ✓" : "");
-  }
-
-  onChooseItem(tag: string | null): void {
-    this.apply(tag);
+class ChooseMark extends ChooseLanguage {
+  override getItemText(code: string): string {
+    return code === remove ? t("removeLanguageMark") : super.getItemText(code);
   }
 }
 
@@ -43,18 +26,18 @@ export function setLanguageMark(
     new Notice(t(target.reason));
     return;
   }
-  const choices: (string | null)[] = [...languages];
-  if (target.language && languages.includes(target.language)) {
-    choices.splice(choices.indexOf(target.language), 1);
-    choices.unshift(target.language);
-  }
-  if (target.removable) choices.push(null);
-  new LanguageMarkPicker(app, choices, target.language, (tag) => {
+  const choices = [
+    ...(target.language ? [target.language] : []),
+    ...(target.removable ? [remove] : []),
+    ...languages,
+    ...offeredLanguages,
+  ];
+  new ChooseMark(app, [...new Set(choices)], [], (tag) => {
     if (editor.getValue() !== value) {
       new Notice(t("markChanged"));
       return;
     }
-    const plan = planLanguageMark(lines, from.line, last, tag);
+    const plan = planLanguageMark(lines, from.line, last, tag || null);
     if (!plan.ok) {
       new Notice(t(plan.reason));
       return;

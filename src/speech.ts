@@ -1,10 +1,11 @@
 import { MarkdownView, Notice, type App, type WorkspaceLeaf } from "obsidian";
-import type {
-  SpeechItem,
-  SpeechPlaybackEvent,
-  SpeechPlaybackHandle,
-  SpeechPlayErrorCode,
-  SpeechPlaybackProviderV1,
+import {
+  SPEECH_PLAYBACK_LIMITS,
+  type SpeechItem,
+  type SpeechPlaybackEvent,
+  type SpeechPlaybackHandle,
+  type SpeechPlayErrorCode,
+  type SpeechPlaybackProviderV1,
 } from "../contracts/speech-playback-v1";
 import type { Segment } from "./core/markup";
 import { dialogueItems, headwordItem, passageItems } from "./core/playlist";
@@ -142,6 +143,7 @@ export class Speech {
     const ids = new Map<string, string>();
     const items = playback.lines
       .filter(({ item }) => item.text.trim())
+      .slice(0, SPEECH_PLAYBACK_LIMITS.items)
       .map(({ item, key }, index) => {
         const id = String(index);
         ids.set(id, key);

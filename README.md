@@ -63,7 +63,7 @@ You can also type a note without emoji. The callout title is the headword. Quest
 
 Many languages share the same letters, so a speech plugin cannot always tell them apart. Put text that is not a dialogue into a Vocab Duet callout to give it a language. Each callout has its own, so one note can hold several languages.
 
-In the editor, place the cursor in a paragraph or select several paragraphs, run the command **Set language of selected text** and choose one of your learning languages. Use the same command to change or remove the language mark. You can also type the callout yourself:
+In the editor, place the cursor in a paragraph or select several paragraphs, run the command **Set language of selected text** and choose the language. Your learning languages come first, but you can choose any other. To change or remove the language of a whole callout, run the command again inside it. You can also type the callout yourself:
 
 ```markdown
 > [!vocab-es] español
@@ -73,13 +73,13 @@ In the editor, place the cursor in a paragraph or select several paragraphs, run
 > Il fait beau ce matin.
 ```
 
-In reading view, use ▶ to play a paragraph or the whole passage. The speech plugin receives the language of each line. **Use selected word** also looks up the word in the language of the callout.
+In reading view, use ▶ to play a paragraph, a list item or the whole passage. In the editor, run **Play word or passage**. Text mostly in other letters, such as your own remark in Korean in a Spanish callout, is left out. **Use selected word** looks up the word in the language of the callout if that is one of your learning languages.
 
 ### Review
 
 In the note, ▶ plays one line, one dialogue or everything for the word. Commands hide the translations and the furigana; a click shows a single hidden translation.
 
-Listening needs a speech plugin, such as [Selection Aloud](https://github.com/everydaymind/obsidian-selection-aloud). Everything else works without one.
+Listening needs a speech plugin, such as [Selection Aloud](https://github.com/everydaymind/obsidian-selection-aloud) or, on Windows, [Voices via Edge](https://github.com/everydaymind/obsidian-voices-via-edge). Everything else works without one.
 
 ## Connect to an AI service
 

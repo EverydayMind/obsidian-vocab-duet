@@ -1,14 +1,15 @@
-import { hasScriptLetter, languageName } from "./languages";
+import { languageName } from "./languages";
 import { calloutLanguage, entryMarker, readNote } from "./note-format";
 import { NoteContext } from "./save-plan";
 
 const quote = /^[ \t]{0,3}>[ \t]?/u;
 const header = /^([ \t]*\[!)([^\]]+)(\][+-]?)([ \t]*)(.*)$/u;
-const list = /^([ \t]*)(?:[-+*]|\d{1,9}[.)])[ \t]+(.*)$/u;
+const list = /^[ \t]*(?:[-+*]|\d{1,9}[.)])[ \t]+(.*)$/u;
 const heading = /^ {0,3}#{1,6}(?:[ \t]|$)/u;
 const underline = /^ {0,3}(?:=+|-+)[ \t]*$/u;
-const tableRule = /^ *\|? *:?-+:? *(?:\| *:?-+:? *)+\|? *$/u;
 const rule = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/u;
+const indented = /^[ \t]+\S/u;
+const codeIndent = /^(?: {4}|\t)/u;
 
 function noteLines(lines: readonly string[]) {
   const context = new NoteContext();
@@ -28,9 +29,9 @@ function noteLines(lines: readonly string[]) {
 
 type NoteLines = ReturnType<typeof noteLines>;
 
-function calloutAt(lines: NoteLines, index: number) {
+function calloutAt(rows: NoteLines, index: number) {
   for (let first = index; first >= 0; first--) {
-    const row = lines[first];
+    const row = rows[first];
     if (row?.body === undefined) return;
     if (!row.visible) continue;
     const match = header.exec(row.body);
@@ -39,70 +40,27 @@ function calloutAt(lines: NoteLines, index: number) {
     if (!language) return;
     let last = index;
     while (
-      lines[last + 1]?.body !== undefined &&
-      !(lines[last + 1]?.visible && header.test(lines[last + 1]!.body!))
+      rows[last + 1]?.body !== undefined &&
+      !(rows[last + 1]?.visible && header.test(rows[last + 1]!.body!))
     )
       last++;
-    return { first, last, language, match };
+    const source = rows.slice(first, last + 1).map(({ line }) => line);
+    const [block] = readNote(source.join("\n"));
+    /** Without a word or a dialogue, all its text is in the language. */
+    const passage = !block?.usage && !block?.dialogues.length;
+    return { first, last, language, match, source, passage };
   }
 }
 
-export function learnedLine(text: string, depth?: number): boolean {
-  const { kind } = entryMarker(text.trimStart());
-  if (!kind) return depth === undefined || depth === 0;
-  return (
-    kind === "word" ||
-    kind === "person" ||
-    kind === "question" ||
-    kind === "answer"
-  );
+/** Whether a line is in the language of its callout, going by its sign. */
+export function learnedLine(text: string, passage: boolean): boolean {
+  const { kind } = entryMarker(text);
+  return kind
+    ? ["word", "person", "question", "answer"].includes(kind)
+    : passage;
 }
 
-function paragraph(body: string): boolean {
-  return (
-    !!body.trim() &&
-    !/^(?: {4}|\t|[ \t]*>| *<\/?(?:div|table|pre|details|section|blockquote|ul|ol)(?:\s|>))/iu.test(
-      body,
-    ) &&
-    !list.test(body) &&
-    !heading.test(body) &&
-    !underline.test(body) &&
-    !rule.test(body) &&
-    !tableRule.test(body)
-  );
-}
-
-function paragraphAt(rows: NoteLines, index: number): boolean {
-  const row = rows[index];
-  if (!row?.visible || row.body === undefined || !paragraph(row.body))
-    return false;
-  if (
-    underline.test(rows[index + 1]?.body ?? "") ||
-    tableRule.test(rows[index + 1]?.body ?? "")
-  )
-    return false;
-  for (let previous = index - 1; previous >= 0; previous--) {
-    const body = rows[previous]?.body;
-    if (body === undefined || !body.trim() || header.test(body)) break;
-    if (list.test(body)) return false;
-    if (tableRule.test(body)) return !row.body.includes("|");
-    if (!rows[previous]?.visible || !paragraph(body)) break;
-  }
-  return true;
-}
-
-function listDepth(rows: NoteLines, index: number, indent: string): number {
-  if (!indent) return 0;
-  for (let previous = index - 1; previous >= 0; previous--) {
-    const body = rows[previous]?.body;
-    if (body === undefined || header.test(body)) break;
-    const item = list.exec(body);
-    if (item && item[1]!.length < indent.length) return 1;
-    if (!item && body.trim() && !/^[ \t]/u.test(body)) break;
-  }
-  return 0;
-}
-
+/** The language of the callout that all these lines are in. */
 export function selectionLanguage(
   lines: readonly string[],
   first: number,
@@ -111,43 +69,19 @@ export function selectionLanguage(
   const rows = noteLines(lines);
   const callout = calloutAt(rows, first);
   if (!callout || last > callout.last) return;
-  for (let index = first; index <= last; index++) {
-    if (index === callout.first) continue;
-    const row = rows[index]!;
-    if (row.hidden || row.body === undefined || quote.test(row.body)) return;
-    const item = list.exec(row.body);
-    const body = item?.[2] ?? row.body;
-    if (
-      !learnedLine(body, item ? listDepth(rows, index, item[1]!) : undefined) ||
-      (!item &&
-        (!paragraphAt(rows, index) || !hasScriptLetter(body, callout.language)))
-    )
-      return;
-  }
-  return callout.language;
-}
-
-function passageIn(rows: NoteLines, first: number, last: number): boolean {
-  const range = rows.slice(first, last + 1);
-  if (!range.slice(1).some((_, index) => paragraphAt(rows, first + index + 1)))
-    return false;
-  const [block] = readNote(range.map(({ line }) => line).join("\n"));
-  return !block?.usage && !block?.dialogues.length;
+  const learned = rows.slice(first, last + 1).every(({ body, hidden }, at) => {
+    if (first + at === callout.first) return true;
+    const text = list.exec(body!)?.[1] ?? body!.trimStart();
+    return !hidden && learnedLine(text, callout.passage);
+  });
+  return learned ? callout.language : undefined;
 }
 
 export function editorPassage(lines: readonly string[], index: number) {
-  const rows = noteLines(lines);
-  const callout = calloutAt(rows, index);
-  if (
-    !callout ||
-    quote.test(rows[index]?.body ?? "") ||
-    !passageIn(rows, callout.first, callout.last)
-  )
-    return;
-  return {
-    first: callout.first,
-    lines: lines.slice(callout.first, callout.last + 1),
-  };
+  const callout = calloutAt(noteLines(lines), index);
+  return callout?.passage
+    ? { first: callout.first, lines: callout.source }
+    : undefined;
 }
 
 type Refusal =
@@ -178,31 +112,42 @@ export function languageMarkTarget(
     callout &&
     last <= callout.last &&
     !rows.slice(Math.max(first, callout.first + 1), last + 1).some(otherQuote)
-  ) {
-    // Without its header an entry or a dialogue would be a meaningless list.
-    const removable = !rows
-      .slice(callout.first + 1, callout.last + 1)
-      .some(({ body = "" }) => {
-        const text = list.exec(body)?.[2] ?? body.trimStart();
-        return entryMarker(text).kind;
-      });
-    return { ok: true, first, last, language: callout.language, removable };
-  }
+  )
+    return {
+      ok: true,
+      first,
+      last,
+      language: callout.language,
+      removable: callout.passage,
+    };
 
-  const boundary = (index: number) => {
-    const row = rows[index];
-    return (
-      !row?.line.trim() ||
-      row.frontmatter ||
-      row.hidden ||
-      heading.test(row.line) ||
-      underline.test(row.line) ||
-      rule.test(row.line) ||
-      underline.test(rows[index + 1]?.line ?? "")
-    );
-  };
-  while (!boundary(first - 1)) first--;
-  while (!boundary(last + 1)) last++;
+  const line = (index: number) => lines[index] ?? "";
+  const boundary = (index: number) =>
+    !line(index).trim() ||
+    !!rows[index]?.hidden ||
+    [heading, underline, rule].some((re) => re.test(line(index)));
+  /** A line of === or --- that makes the text above it a heading. */
+  const underlines = (index: number) =>
+    underline.test(line(index)) && !boundary(index - 1);
+  if (underlines(first)) first--;
+  if (!boundary(first)) while (!boundary(first - 1)) first--;
+  if (!boundary(last)) while (!boundary(last + 1)) last++;
+  if (underlines(last + 1)) last++;
+
+  // A paragraph in a list item stays in the item.
+  while (indented.test(line(first))) {
+    let item = first - 1;
+    while (item >= 0 && !line(item).trim()) item--;
+    if (!list.test(line(item)) && !indented.test(line(item))) break;
+    first = item;
+    while (!boundary(first - 1)) first--;
+  }
+  if (codeIndent.test(line(first))) return { ok: false, reason: "markBlock" };
+  if (lines.slice(first, last + 1).some((text) => list.test(text)))
+    for (let next = last + 1; next < lines.length; next++) {
+      if (indented.test(line(next))) last = next;
+      else if (line(next).trim()) break;
+    }
   if (rows.slice(first, last + 1).some(({ body }) => body !== undefined))
     return { ok: false, reason: "markQuote" };
   return { ok: true, first, last };
@@ -217,49 +162,59 @@ export function planLanguageMark(
   const target = languageMarkTarget(lines, first, last);
   if (!target.ok) return target;
   const selfName = (code: string) => languageName(code, code);
-  if (target.language) {
-    const rows = noteLines(lines);
-    const callout = calloutAt(rows, target.first)!;
-    if (!tag) {
-      if (!target.removable) return { ok: false, reason: "markRemove" };
-      return {
-        ok: true,
-        first: callout.first,
-        last: callout.last,
-        lines: rows
-          .slice(callout.first + 1, callout.last + 1)
-          .map(({ body }) => body!),
-      };
-    }
-    const [, start, , close, gap, title] = callout.match;
-    const line = lines[callout.first]!;
+  if (!target.language) {
+    if (!tag) return { ok: false, reason: "markQuote" };
+    return {
+      ok: true,
+      first: target.first,
+      last: target.last,
+      lines: [
+        "> [!vocab-" + tag + "] " + selfName(tag),
+        ...lines
+          .slice(target.first, target.last + 1)
+          .map((line) => (line.trim() ? "> " + line : ">")),
+      ],
+    };
+  }
+  const callout = calloutAt(noteLines(lines), target.first)!;
+  const [, start, , close, gap, title = ""] = callout.match;
+  const ownTitle = title.trim() !== selfName(callout.language);
+  if (tag)
     return {
       ok: true,
       first: callout.first,
       last: callout.first,
       lines: [
-        line.match(quote)![0] +
+        lines[callout.first]!.match(quote)![0] +
           start +
           "vocab-" +
           tag +
           close +
           gap +
-          (title?.trimEnd() === selfName(callout.language)
-            ? title.replace(title.trimEnd(), selfName(tag))
-            : title),
+          (ownTitle ? title : selfName(tag)),
       ],
     };
-  }
-  if (!tag) return { ok: false, reason: "markQuote" };
+  if (!callout.passage) return { ok: false, reason: "markRemove" };
+  const text = callout.source.slice(1).map((line) => line.replace(quote, ""));
+  if (ownTitle && title.trim())
+    text.unshift(title.trim(), ...(text[0]?.trim() ? [""] : []));
+  const above = lines[callout.first - 1] ?? "";
+  // Without an empty line the text would join the paragraph above it, or, at
+  // the top of the note, a rule could begin the note properties.
+  if (
+    callout.first
+      ? above.trim() && ![heading, rule].some((re) => re.test(above))
+      : rule.test(text[0] ?? "")
+  )
+    text.unshift("");
+  const context = new NoteContext();
+  text.forEach((line) => context.visible(line, 1));
+  // The end of the callout also ended this block.
+  if (context.open) return { ok: false, reason: "markBlock" };
   return {
     ok: true,
-    first: target.first,
-    last: target.last,
-    lines: [
-      "> [!vocab-" + tag + "] " + selfName(tag),
-      ...lines
-        .slice(target.first, target.last + 1)
-        .map((line) => (line.trim() ? "> " + line : ">")),
-    ],
+    first: callout.first,
+    last: callout.last,
+    lines: text.length ? text : [""],
   };
 }

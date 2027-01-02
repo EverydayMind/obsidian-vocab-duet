@@ -70,16 +70,14 @@ function scriptPattern(
   }
 }
 
-export function hasScriptLetter(text: string, tag: string): boolean {
+/** Whether most letters of a text belong to the language. */
+export function writtenIn(text: string, tag: string): boolean {
   const patterns = scripts(tag).map((script) =>
     scriptPattern(script, "Script_Extensions"),
   );
-  return (
-    !patterns.length ||
-    [...text].some(
-      (char) => /\p{L}/u.test(char) && patterns.some((re) => re?.test(char)),
-    )
-  );
+  const letters = text.match(/\p{L}/gu) ?? [];
+  const own = letters.filter((char) => patterns.some((re) => re?.test(char)));
+  return !patterns.length || own.length * 2 >= letters.length;
 }
 
 export function learningLanguage(

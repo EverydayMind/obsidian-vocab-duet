@@ -15,6 +15,12 @@ const NOTE = `한국어 머리말.
 > [!vocab-fr] français
 > Il fait beau ce matin.
 
+> [!vocab-it] La spesa
+> ## Al mercato
+> - Due mele
+>   - {due|tu} pere
+> - 🌐 Two apples
+
 > [!vocab-es] casa
 > - Q: ¿Dónde está tu casa?
 >   - 집이 어디예요?
@@ -51,7 +57,7 @@ const number = (app) =>
     callouts.forEach((element, index) =>
       element.classList.add(`test-${index}`),
     );
-    return callouts.length === 4;
+    return callouts.length === 5;
   });
 const said = async (app) => {
   const [call] = await app.until(
@@ -131,8 +137,15 @@ await suite(
           ].map((element) => element.querySelectorAll(play).length),
         PLAY,
       );
-      // Title and two paragraphs; the title; title and two lines; the title.
-      equal(buttons, [3, 1, 3, 1]);
+      // The title, and each paragraph, item or line if there is more than one.
+      equal(buttons, [3, 1, 4, 3, 1]);
+      await app.press(`${callout(2)} .callout-title ${PLAY}`);
+      equal(await said(app), [
+        ["it", "Al mercato"],
+        ["it", "Due mele"],
+        ["it", "due pere"],
+      ]);
+      await app.run(() => window.speak({ type: "finished" }));
     },
 
     "one paragraph: it is marked while it is read, and its button stops it":
@@ -166,7 +179,7 @@ await suite(
       },
 
     "readings in a passage are shown and spoken": async (app) => {
-      await app.press(`${callout(3)} .callout-title ${PLAY}`);
+      await app.press(`${callout(4)} .callout-title ${PLAY}`);
       const [{ items }] = await played(app);
       equal(items[0].text, "明日は休みです。");
       equal(items[0].lang, "ja-JP");
@@ -226,6 +239,16 @@ await suite(
         );
         await undo(app);
         equal(await content(app), PLAIN);
+        // A language that is not one of the learning languages.
+        await select(app, [8, 0]);
+        await choose(app, "Brazilian Portuguese");
+        ok(
+          (await content(app)).endsWith(
+            "> [!vocab-pt-BR] português (Brasil)\n> Il pleut.\n",
+          ),
+          await content(app),
+        );
+        await undo(app);
         await select(app, [8, 0]);
         await choose(app, "French");
         ok(
@@ -261,7 +284,7 @@ await suite(
       };
       await at(11, "beau");
       equal(await language(), "fr");
-      await at(14, "casa");
+      await at(20, "casa");
       equal(await language(), "es");
       await at(3, "casa");
       equal(await language(), "es");

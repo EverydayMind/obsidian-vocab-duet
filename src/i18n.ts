@@ -15,7 +15,8 @@ const en = {
   markRemove: "Words and dialogues need their language mark.",
   markFrontmatter: "The selection touches note properties.",
   markBlock: "The selection starts or ends in code, a comment, or math.",
-  markQuote: "The selection touches another quote or callout.",
+  markQuote:
+    "The selection touches another quote or callout. Put an empty line between them.",
   markChanged: "The note has changed. Select the text again.",
   stop: "Stop playback",
   toggleTranslations: "Toggle translations",
@@ -210,7 +211,8 @@ const ko: Record<keyof typeof en, string> = {
   markRemove: "단어와 문답에는 언어 표시가 있어야 합니다.",
   markFrontmatter: "선택한 범위가 노트 속성에 걸쳐 있습니다.",
   markBlock: "선택한 범위의 시작이나 끝이 코드, 주석 또는 수식 안에 있습니다.",
-  markQuote: "선택한 범위가 다른 인용문이나 콜아웃에 걸쳐 있습니다.",
+  markQuote:
+    "선택한 범위가 다른 인용문이나 콜아웃에 붙어 있습니다. 사이에 빈 줄을 넣으세요.",
   markChanged: "노트가 바뀌었습니다. 글을 다시 선택하세요.",
   stop: "재생 중지",
   toggleTranslations: "번역 표시 전환",

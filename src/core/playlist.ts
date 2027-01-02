@@ -3,7 +3,7 @@ import type {
   SpeechPronunciation,
   SpeechVoiceHint,
 } from "../../contracts/speech-playback-v1/index";
-import { hasScriptLetter, speechLocale } from "./languages";
+import { speechLocale, writtenIn } from "./languages";
 import { align, parseMarkup, type Segment } from "./markup";
 import type { Dialogue, LanguageCode, Usage, UsageGroup } from "./types";
 
@@ -83,7 +83,7 @@ export function passageItems(
   language: LanguageCode,
 ): SpeechItem[] {
   const all = segments.map(({ text }) => text).join("");
-  if (!hasScriptLetter(all, language)) return [];
+  if (!/[\p{L}\p{Nd}]/u.test(all) || !writtenIn(all, language)) return [];
   const items: SpeechItem[] = [];
   let end = 0;
   for (const sentence of sentences(all, language)) {

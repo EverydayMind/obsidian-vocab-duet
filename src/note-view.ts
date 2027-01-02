@@ -16,13 +16,12 @@ import {
   type Entry,
   type SavedBlock,
 } from "./core/note-format";
-import { editorPassage } from "./core/text-language";
+import { editorPassage, learnedLine } from "./core/text-language";
 import type { LanguageCode } from "./core/types";
 import { t } from "./i18n";
 import type { Library } from "./library";
 import { appendSegments, playButton, translation } from "./render";
 import { markdownLeaf } from "./selected-word";
-import { SPEECH_PLAYBACK_LIMITS } from "../contracts/speech-playback-v1";
 import {
   spokenDialogue,
   spokenHeadword,
@@ -97,7 +96,8 @@ function segmentsOf(node: Node): Segment[] {
   }
   if (node.nodeType !== Node.ELEMENT_NODE) return [];
   const element = node as Element;
-  if (element.matches("button, rt, rp")) return [];
+  if (element.matches("button, rt, rp, .internal-embed, .footnote-ref"))
+    return [];
   if (element.matches("br")) return [{ text: " " }];
   const segments = [...element.childNodes].flatMap(segmentsOf);
   const reading =
@@ -107,12 +107,32 @@ function segmentsOf(node: Node): Segment[] {
     : segments;
 }
 
+/** The element with the text of a list item, without the lists in it. */
+function itemText(item: HTMLElement, restore: (() => void)[]): HTMLElement {
+  const paragraph = item.querySelector<HTMLElement>(":scope > p");
+  if (paragraph) return paragraph;
+  const nodes: Node[] = [];
+  for (const node of item.childNodes) {
+    if (
+      node.nodeType === Node.ELEMENT_NODE &&
+      (node as Element).matches("ul, ol")
+    )
+      break;
+    nodes.push(node);
+  }
+  const text = item.ownerDocument.createElement("span");
+  item.prepend(text);
+  text.append(...nodes);
+  restore.push(() => text.replaceWith(...text.childNodes));
+  return text;
+}
+
 interface Paragraph {
   element: HTMLElement;
   lines: Spoken[];
 }
 
-/** The paragraphs in the language of a callout without any dialogue. */
+/** The paragraphs of a callout without any dialogue, in its language. */
 function passage(
   callout: HTMLElement,
   language: LanguageCode,
@@ -120,23 +140,24 @@ function passage(
   position: number | undefined,
   restore: (() => void)[] = [],
 ): Paragraph[] {
+  const own = (element: Element) =>
+    element.closest(".callout, .internal-embed") === callout &&
+    learnedLine(ownText(element).trim(), true);
   return [
-    ...callout.querySelectorAll<HTMLElement>(":scope > .callout-content > p"),
+    ...callout.querySelectorAll<HTMLElement>(
+      ".callout-content :is(p, h1, h2, h3, h4, h5, h6, li:not(:has(> p)))",
+    ),
   ]
-    .map((element, index) => {
-      rubies(element, restore);
+    .filter(own)
+    .map((block, index) => {
+      rubies(block, restore);
+      const element = block.matches("li") ? itemText(block, restore) : block;
       const segments = segmentsOf(element);
       const identity = [position, index, segments.map(({ text }) => text)];
       const lines = spokenParagraph(segments, language, path, identity);
       return { element, lines };
     })
     .filter(({ lines }) => lines.length);
-}
-
-function passageLines(paragraphs: Paragraph[]): Spoken[] {
-  return paragraphs
-    .flatMap(({ lines }) => lines)
-    .slice(0, SPEECH_PLAYBACK_LIMITS.items);
 }
 
 function blockLines(block: SavedBlock, path: string): Spoken[] {
@@ -236,7 +257,10 @@ export class NoteView {
       usage || dialogues.length
         ? []
         : passage(callout, language, ctx.sourcePath, position, restore);
-    if (!usage && !dialogues.length && !paragraphs.length) return;
+    if (!usage && !dialogues.length && !paragraphs.length) {
+      for (const undo of restore.reverse()) undo();
+      return;
+    }
     const child = new RenderedNote(callout);
     this.rendered.set(callout, child);
     child.restore.push(() => this.rendered.delete(callout), ...restore);
@@ -277,23 +301,7 @@ export class NoteView {
       kind: "headword" | "line",
     ) => {
       rubies(element, child.restore);
-      let text = element.querySelector<HTMLElement>(":scope > p");
-      if (!text) {
-        text = element.ownerDocument.createElement("span");
-        const nodes = [];
-        for (const node of element.childNodes) {
-          if (
-            node.nodeType === Node.ELEMENT_NODE &&
-            (node as Element).matches("ul, ol")
-          )
-            break;
-          nodes.push(node);
-        }
-        element.prepend(text);
-        text.append(...nodes);
-        const wrapper = text;
-        child.restore.push(() => wrapper.replaceWith(...wrapper.childNodes));
-      }
+      const text = itemText(element, child.restore);
       mark(text, line.key);
       button(text, kind, [line]);
     };
@@ -304,7 +312,12 @@ export class NoteView {
     }
     if (title && paragraphs.length) {
       mark(title);
-      button(title, "word", passageLines(paragraphs), t("playPassage"));
+      button(
+        title,
+        "word",
+        paragraphs.flatMap(({ lines }) => lines),
+        t("playPassage"),
+      );
     }
     if (title && titleText && usage) {
       mark(title);
@@ -368,7 +381,10 @@ export class NoteView {
       const blocks = readNote(view.editor.getValue());
       const cursor = view.editor.getCursor().line;
       const block = blocks.find(
-        ({ firstLine, lastLine }) => firstLine <= cursor && cursor <= lastLine,
+        ({ firstLine, lastLine, usage, dialogues }) =>
+          firstLine <= cursor &&
+          cursor <= lastLine &&
+          (usage || dialogues.length),
       );
       const dialogue = block?.dialogues.find(
         ({ firstLine, lastLine }) => firstLine <= cursor && cursor <= lastLine,
@@ -421,19 +437,22 @@ export class NoteView {
   ): Promise<void> {
     const element = createDiv();
     const component = new Component();
+    component.load();
     await MarkdownRenderer.render(
       this.app,
       lines.join("\n"),
       element,
       path,
       component,
-    );
+    ).finally(() => component.unload());
     const callout = element.querySelector<HTMLElement>(selector);
     const language = calloutLanguage(callout?.dataset.callout ?? "");
     if (!callout || !language || this.disposed) return;
     this.speech.play({
       kind: "word",
-      lines: passageLines(passage(callout, language, path, first)),
+      lines: passage(callout, language, path, first).flatMap(
+        ({ lines }) => lines,
+      ),
       path,
       leaf: view.leaf,
     });

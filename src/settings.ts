@@ -27,7 +27,7 @@ interface LearnedLanguage {
   folder: string;
 }
 
-const offered =
+export const offeredLanguages =
   "en es fr de it pt-BR pt-PT nl sv da nb fi is pl cs sk hu ro bg el ru uk sr-Cyrl sr-Latn hr sl et lv lt tr ar he fa hi bn ur ta th vi id ms fil ja ko zh-CN zh-TW yue sw ca".split(
     " ",
   );
@@ -148,7 +148,7 @@ export function readSettings(data: unknown): Settings {
   };
 }
 
-class ChooseLanguage extends FuzzySuggestModal<string> {
+export class ChooseLanguage extends FuzzySuggestModal<string> {
   constructor(
     app: App,
     private codes: string[],
@@ -313,7 +313,7 @@ export class SettingsTab extends PluginSettingTab {
         const excluded = this.settings.languages.map(({ code }) => code);
         new ChooseLanguage(
           this.app,
-          offered.filter((code) => !excluded.includes(code)),
+          offeredLanguages.filter((code) => !excluded.includes(code)),
           excluded,
           (code) => {
             const base = isKorean() ? "어휘" : "Vocabulary";
@@ -347,7 +347,7 @@ export class SettingsTab extends PluginSettingTab {
             [
               ...new Set([
                 "",
-                ...offered,
+                ...offeredLanguages,
                 ...(translation ? [translation] : []),
               ]),
             ],
