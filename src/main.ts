@@ -1,7 +1,7 @@
 import { Notice, Plugin, type Editor } from "obsidian";
 import { Ai } from "./ai";
 import { http, type Http } from "./ai/http";
-import { ConfirmTrash } from "./confirm-trash";
+import { Confirm, type Question } from "./confirm";
 import { pluginName, t } from "./i18n";
 import { setLanguageMark } from "./language-mark";
 import { Library } from "./library";
@@ -23,7 +23,7 @@ import { Windows } from "./windows";
 export default class VocabDuetPlugin extends Plugin {
   controller!: Controller;
   http: Http = http;
-  private trashModal?: ConfirmTrash;
+  private questions = new Set<Confirm>();
   private disposed = false;
   private reload = async () => {};
 
@@ -79,16 +79,23 @@ export default class VocabDuetPlugin extends Plugin {
       () => chosenSpeech(app, settings.speechPlugin),
       () => windows.documents,
     );
-    const saver = new Saver(
-      app,
-      (path) =>
-        new Promise<boolean>((resolve) => {
-          this.trashModal = new ConfirmTrash(app, path, (approved) => {
-            this.trashModal = undefined;
-            resolve(approved);
-          });
-          this.trashModal.open();
-        }),
+    const confirm = (question: Question, signal?: AbortSignal) =>
+      new Promise<boolean>((resolve) => {
+        const modal = new Confirm(app, question, (accepted) => {
+          this.questions.delete(modal);
+          resolve(accepted);
+        });
+        this.questions.add(modal);
+        signal?.addEventListener("abort", () => modal.close(), { once: true });
+        modal.open();
+      });
+    const saver = new Saver(app, (path) =>
+      confirm({
+        title: t("confirmTrash"),
+        about: path,
+        accept: t("trash"),
+        warning: true,
+      }),
     );
     const notes = new NoteView(app, library, speech);
     const controller = (this.controller = new Controller(
@@ -97,13 +104,23 @@ export default class VocabDuetPlugin extends Plugin {
       ai,
       saver,
       persist,
+      (request, signal) =>
+        confirm(
+          {
+            title: t("confirmSend"),
+            about: ai.label(),
+            details: request,
+            accept: t("send"),
+          },
+          signal,
+        ),
     ));
     this.register(() => {
       this.disposed = true;
       library.dispose();
       controller.dispose();
       ai.dispose();
-      this.trashModal?.close();
+      for (const question of this.questions) question.close();
       speech.stop();
       notes.dispose();
       windows.dispose();

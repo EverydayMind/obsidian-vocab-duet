@@ -27,14 +27,18 @@ function fixture() {
     }),
   );
   const cancel = vi.fn();
+  const confirmSend = vi.fn(
+    async (_request: string, _signal: AbortSignal) => true,
+  );
   const controller = new Controller(
     settings,
     library,
     { generate, cancel },
     saver,
     persist,
+    confirmSend,
   );
-  return { ...vault, controller, generate, cancel, settings };
+  return { ...vault, controller, generate, cancel, confirmSend, settings };
 }
 
 test("looks up the same word in the callout language without changing the chosen language", async () => {
@@ -334,6 +338,50 @@ test("sends known usages only when included and never sends note paths", async (
   expect(generate.mock.calls[1]?.[0].userPrompt).not.toContain(
     dialogue.situation,
   );
+});
+
+test("sends at once, or asks first with the request when the person wants that", async () => {
+  const { controller, generate, confirmSend, settings } = fixture();
+  controller.setWord("charge");
+  await controller.find();
+  await controller.generate();
+  expect(confirmSend).not.toHaveBeenCalled();
+  expect(generate).toHaveBeenCalledOnce();
+  generate.mockClear();
+
+  settings.sendWithoutAsking = false;
+  confirmSend.mockResolvedValueOnce(false);
+  await controller.generate();
+  expect(confirmSend.mock.calls[0]?.[0]).toContain("Vocabulary item: charge");
+  expect(generate).not.toHaveBeenCalled();
+  expect(controller.running).toBe(false);
+  await controller.generate();
+  expect(generate).toHaveBeenCalledOnce();
+  generate.mockClear();
+
+  // The question is about what was shown, so a change takes it away.
+  for (const change of [
+    () => controller.setWord("fee"),
+    () => controller.settingsChanged(),
+    () => controller.dispose(),
+  ]) {
+    controller.setWord("charge");
+    await controller.find();
+    let answer: (accepted: boolean) => void = () => {};
+    confirmSend.mockReturnValueOnce(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    const pending = controller.generate();
+    const signal = confirmSend.mock.calls.at(-1)?.[1];
+    expect(signal?.aborted).toBe(false);
+    change();
+    expect(signal?.aborted).toBe(true);
+    answer(true);
+    await pending;
+    expect(generate).not.toHaveBeenCalled();
+  }
 });
 
 test("keeps copied and drafted translations through a settings change", async () => {

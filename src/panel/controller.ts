@@ -80,6 +80,7 @@ export class Controller {
   private listeners = new Set<() => void>();
   private disposed = false;
   private copyInput?: RequestInput;
+  private asking?: AbortController;
 
   constructor(
     private settings: Settings,
@@ -87,6 +88,10 @@ export class Controller {
     private ai: Pick<Ai, "generate" | "cancel">,
     private saver: Pick<Saver, "plan" | "save" | "undo">,
     private persist: () => Promise<void>,
+    private confirmSend: (
+      request: string,
+      signal: AbortSignal,
+    ) => Promise<boolean>,
   ) {
     this.language = settings.language;
     this.size = settings.size;
@@ -105,6 +110,7 @@ export class Controller {
 
   dispose(): void {
     this.disposed = true;
+    this.asking?.abort();
     this.revision++;
     this.saveRevision++;
     this.ai.cancel();
@@ -113,6 +119,7 @@ export class Controller {
 
   private reset(): void {
     if (this.running) this.ai.cancel();
+    this.asking?.abort();
     this.revision++;
     this.findRevision++;
     this.saveRevision++;
@@ -199,6 +206,7 @@ export class Controller {
   }
 
   settingsChanged(): void {
+    this.asking?.abort();
     if (!this.languages.includes(this.language) && this.restoreLanguage())
       this.reset();
     if (!this.languages.includes(this.language)) {
@@ -374,6 +382,8 @@ export class Controller {
   async generate(): Promise<void> {
     const input = this.input();
     if (!input || this.running) return;
+    if (!this.settings.sendWithoutAsking && !(await this.ask(input.request)))
+      return;
     const revision = this.revision;
     this.running = true;
     this.requestMessage = "";
@@ -390,6 +400,22 @@ export class Controller {
       this.running = false;
       this.notify();
     }
+  }
+
+  /** The question closes when the word, the model or the settings change. */
+  private async ask({
+    systemPrompt,
+    userPrompt,
+  }: RequestInput["request"]): Promise<boolean> {
+    this.asking?.abort();
+    const asking = (this.asking = new AbortController());
+    // What comes from the person is shown first.
+    const accepted = await this.confirmSend(
+      `${userPrompt}\n\n${systemPrompt}`,
+      asking.signal,
+    );
+    if (this.asking === asking) this.asking = undefined;
+    return accepted && !asking.signal.aborted;
   }
 
   cancel(): void {

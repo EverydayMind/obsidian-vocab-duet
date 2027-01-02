@@ -150,6 +150,12 @@ export class PanelView extends ItemView {
       void this.controller.setNewPath(path.value);
     });
     const preview = save.createDiv();
+    panel.tabIndex = -1;
+    const top = action(panel, t("backToTop"), () => {
+      this.contentEl.scrollTop = 0;
+      // The next Tab starts at the top too.
+      panel.focus({ preventScroll: true });
+    });
 
     const addLink = (parent: HTMLElement, note: string) =>
       this.link(parent, note);
@@ -189,6 +195,8 @@ export class PanelView extends ItemView {
       pathField.hidden = control.target !== "new";
       if (path.value !== control.newPath) path.value = control.newPath;
       this.drawPreview(preview);
+      const found = control.findState === "ready" && control.matches.length;
+      top.hidden = !found && !control.draft && raw === undefined;
       this.speech.updateHighlights(panel);
     };
     this.unsubscribe = this.controller.subscribe(() => keepFocus(panel, draw));

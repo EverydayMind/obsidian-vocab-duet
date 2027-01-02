@@ -42,10 +42,17 @@ test("repairs broken settings, preserves unknown fields and localizes the defaul
     connections: [],
     speechPlugin: "",
     includeKnown: true,
+    sendWithoutAsking: true,
     showTranslations: true,
     showReadings: false,
     future: { flag: true },
   });
+  expect(
+    [false, "no", undefined].map(
+      (sendWithoutAsking) =>
+        readSettings({ sendWithoutAsking }).sendWithoutAsking,
+    ),
+  ).toEqual([false, true, true]);
   expect(readSettings(null).folder).toBe("어휘");
   expect(readSettings({ folder: "" }).folder).toBe("");
   expect(readSettings({ folder: "/" }).folder).toBe("어휘");

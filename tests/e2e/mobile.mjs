@@ -113,6 +113,18 @@ await suite(
       await app.until(
         () => document.querySelectorAll(".vocab-duet-row").length === 3,
       );
+      const scrolled = () =>
+        app.run(
+          () =>
+            document.querySelector(".vocab-duet-panel").parentElement.scrollTop,
+        );
+      await app.run(() => {
+        const panel = document.querySelector(".vocab-duet-panel");
+        panel.parentElement.scrollTop = panel.scrollHeight;
+      });
+      ok((await scrolled()) > 200, "the results are long");
+      await app.pressText(".vocab-duet-panel button", "Back to top");
+      equal(await scrolled(), 0);
       equal(
         await app.run(() =>
           window.mobileCalls.every(

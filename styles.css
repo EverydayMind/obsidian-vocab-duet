@@ -109,6 +109,13 @@ button.vocab-duet-play {
   visibility: hidden;
 }
 
+.vocab-duet-details {
+  max-height: 40vh;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .vocab-duet-copy-text {
   width: 100%;
   min-height: 5em;

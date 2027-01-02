@@ -43,6 +43,7 @@ export interface Settings extends Record<string, unknown> {
   /** Chosen in 0.1.0 for all devices; each device now has its own choice. */
   speechPlugin: string;
   includeKnown: boolean;
+  sendWithoutAsking: boolean;
   showTranslations: boolean;
   showReadings: boolean;
 }
@@ -141,6 +142,7 @@ export function readSettings(data: unknown): Settings {
     speechPlugin: typeof raw.speechPlugin === "string" ? raw.speechPlugin : "",
     includeKnown:
       typeof raw.includeKnown === "boolean" ? raw.includeKnown : true,
+    sendWithoutAsking: raw.sendWithoutAsking !== false,
     showTranslations:
       typeof raw.showTranslations === "boolean" ? raw.showTranslations : true,
     showReadings:
@@ -252,6 +254,7 @@ export class SettingsTab extends PluginSettingTab {
         render: (row: Setting) => this.aiSettings.connection(row, connection),
       })),
       { name: t("addAiService"), render: (row) => this.aiSettings.add(row) },
+      { name: t("sendWithoutAsking"), render: (row) => this.sending(row) },
       { name: t("speechPlugin"), render: (row) => this.speech(row) },
       { name: t("saved"), render: (row) => this.scan(row) },
     ];
@@ -358,6 +361,17 @@ export class SettingsTab extends PluginSettingTab {
               void this.persist();
             },
           ).open();
+        }),
+    );
+  }
+
+  private sending(row: Setting): void {
+    row.setDesc(t("sendWithoutAskingInfo")).addToggle((toggle) =>
+      toggle
+        .setValue(this.settings.sendWithoutAsking)
+        .onChange(async (value) => {
+          this.settings.sendWithoutAsking = value;
+          await this.persist();
         }),
     );
   }

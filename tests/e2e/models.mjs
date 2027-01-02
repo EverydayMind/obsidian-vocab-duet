@@ -131,6 +131,93 @@ try {
         );
       },
 
+      "a button at the end of the results goes back to the top": async (
+        app,
+      ) => {
+        const view = () =>
+          app.run(() => {
+            const panel = document.querySelector(".vocab-duet-panel");
+            const { scrollTop } = panel.parentElement;
+            return [scrollTop, document.activeElement === panel];
+          });
+        await app.run(() => {
+          const panel = document.querySelector(".vocab-duet-panel");
+          panel.parentElement.scrollTop = panel.scrollHeight;
+        });
+        ok((await view())[0] > 200, "the results are long");
+        equal(
+          await app.run(
+            () =>
+              document.querySelector(".vocab-duet-panel").lastElementChild
+                .textContent,
+          ),
+          "Back to top",
+        );
+        await button(app, "Back to top");
+        equal(await view(), [0, true]);
+        await find(app, "unknown");
+        equal(
+          await app.run(
+            () =>
+              document.querySelector(".vocab-duet-panel").lastElementChild
+                .hidden,
+          ),
+          true,
+        );
+        await find(app, "charge");
+      },
+
+      "asks before sending when that is turned on": async (app) => {
+        const toggle = async () => {
+          const settings = await app.settings();
+          await settings.run(() => {
+            const row = [...document.querySelectorAll(".setting-item")].find(
+              (item) =>
+                item.querySelector(".setting-item-name")?.textContent ===
+                "Send without asking",
+            );
+            row.querySelector(".checkbox-container").click();
+          });
+          await app.closeSettings();
+        };
+        await toggle();
+        const before = requests.length;
+        await button(app, "Make dialogues");
+        const shown = await app.until(
+          () => document.querySelector(".modal")?.textContent,
+        );
+        for (const part of [
+          "Send this request?",
+          "dialogue-model · Local models",
+          "Vocabulary item: charge",
+        ])
+          ok(shown.includes(part), part);
+        await app.pressText(".modal button", "Cancel");
+        await sleep(200);
+        equal(requests.length, before);
+        // The word changes in another window.
+        await button(app, "Make dialogues");
+        await app.until(() => !!document.querySelector(".modal"));
+        await app.run(() => {
+          const { controller } = window.app.plugins.plugins["vocab-duet"];
+          controller.setWord("fee");
+          controller.setWord("charge");
+          return controller.find();
+        });
+        equal(await app.run(() => !!document.querySelector(".modal")), false);
+        await button(app, "Make dialogues");
+        await app.pressText(".modal button", "Send");
+        await app.until(
+          () => document.querySelectorAll(".vocab-duet-row").length === 3,
+        );
+        equal(requests.length, before + 1);
+        ok(
+          shown.includes(requests.at(-1).body.messages[1].content),
+          "what was shown is what was sent",
+        );
+        await toggle();
+      },
+
       "can enter a model ID and stops waiting for a slow answer": async (
         app,
       ) => {
