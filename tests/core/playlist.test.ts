@@ -36,6 +36,18 @@ test("splits a passage into sentences and pauses longer between paragraphs", () 
   expect(passageItems([{ text: "한국어 메모." }], "es")).toEqual([]);
 });
 
+test("leaves out lines of a paragraph in another language", () => {
+  const spoken = (...lines: string[]) =>
+    passageItems([{ text: lines.join("\n") }], "es").map(({ text }) => text);
+  expect(spoken("La casa es", "muy grande.")).toEqual([
+    "La casa es muy grande.",
+  ]);
+  expect(
+    spoken("La casa", "집이 크다", "Vivo aquí", "🌐 I live here", "¡Hola!"),
+  ).toEqual(["La casa", "Vivo aquí", "¡Hola!"]);
+  expect(spoken("🌐 The house")).toEqual([]);
+});
+
 test("splits long text without cutting surrogate pairs", () => {
   const text = "a" + "𠮷".repeat(2000);
   const items = passageItems([{ text }], "ja");

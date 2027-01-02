@@ -202,6 +202,7 @@ test("uses an exact learning tag or a single same-language same-script match", (
   expect(learningLanguage("sr-Latn", ["sr"])).toBeUndefined();
   expect(writtenIn("2019", "es")).toBe(true);
   expect(writtenIn("casa는 집이라는 뜻", "es")).toBe(false);
+  expect(writtenIn("Я люблю Obsidian", "ru")).toBe(true);
   expect(writtenIn("𠮷", "ja")).toBe(true);
   expect(writtenIn("Wi-Fiのパスワード", "ja")).toBe(true);
   expect(writtenIn("한국어", "qaa")).toBe(true);

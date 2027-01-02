@@ -4,6 +4,7 @@ import type {
   SpeechVoiceHint,
 } from "../../contracts/speech-playback-v1/index";
 import { speechLocale, writtenIn } from "./languages";
+import { learnedLine } from "./text-language";
 import { align, parseMarkup, type Segment } from "./markup";
 import type { Dialogue, LanguageCode, Usage, UsageGroup } from "./types";
 
@@ -77,13 +78,35 @@ function slice(segments: readonly Segment[], from: number, to: number) {
   });
 }
 
+/** The text without the lines that are not in the language, as long as before. */
+function ownLines(text: string, language: LanguageCode): string {
+  const lines = text
+    .split("\n")
+    .map((line) =>
+      learnedLine(line.trim(), true) &&
+      /[\p{L}\p{Nd}]/u.test(line) &&
+      writtenIn(line, language)
+        ? line
+        : " ".repeat(line.length),
+    );
+  // A sentence goes on in the next line, but not across a line left out.
+  return lines.reduce(
+    (before, line, index) =>
+      before + (lines[index - 1]?.trim() && line.trim() ? " " : "\n") + line,
+  );
+}
+
 /** One item for each sentence of a paragraph. */
 export function passageItems(
-  segments: readonly Segment[],
+  paragraph: readonly Segment[],
   language: LanguageCode,
 ): SpeechItem[] {
-  const all = segments.map(({ text }) => text).join("");
-  if (!/[\p{L}\p{Nd}]/u.test(all) || !writtenIn(all, language)) return [];
+  const all = ownLines(paragraph.map(({ text }) => text).join(""), language);
+  let at = 0;
+  const segments = paragraph.map((segment) => ({
+    ...segment,
+    text: all.slice(at, (at += segment.text.length)),
+  }));
   const items: SpeechItem[] = [];
   let end = 0;
   for (const sentence of sentences(all, language)) {

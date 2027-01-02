@@ -70,14 +70,14 @@ function scriptPattern(
   }
 }
 
-/** Whether most letters of a text belong to the language. */
+/** Whether most words of a text have letters of the language. */
 export function writtenIn(text: string, tag: string): boolean {
   const patterns = scripts(tag).map((script) =>
     scriptPattern(script, "Script_Extensions"),
   );
-  const letters = text.match(/\p{L}/gu) ?? [];
-  const own = letters.filter((char) => patterns.some((re) => re?.test(char)));
-  return !patterns.length || own.length * 2 >= letters.length;
+  const words = text.match(/\S*\p{L}\S*/gu) ?? [];
+  const own = words.filter((word) => patterns.some((re) => re?.test(word)));
+  return !patterns.length || own.length * 2 >= words.length;
 }
 
 export function learningLanguage(

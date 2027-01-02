@@ -11,6 +11,7 @@ const NOTE = `한국어 머리말.
 >
 > Otra línea
 > del mismo párrafo.
+> 같은 문단에 적은 뜻.
 
 > [!vocab-fr] français
 > Il fait beau ce matin.
@@ -209,7 +210,7 @@ await suite(
       app,
     ) => {
       await app.open("mixed.md", { mode: "live", wait: ".cm-content" });
-      await select(app, [11, 3]);
+      await select(app, [12, 3]);
       await command(app, "play-word");
       equal(await said(app), [["fr", "Il fait beau ce matin."]]);
       await app.run(() => window.speak({ type: "finished" }));
@@ -282,9 +283,9 @@ await suite(
         const ch = NOTE.split("\n")[line].indexOf(word);
         return select(app, [line, ch], [line, ch + word.length]);
       };
-      await at(11, "beau");
+      await at(12, "beau");
       equal(await language(), "fr");
-      await at(20, "casa");
+      await at(21, "casa");
       equal(await language(), "es");
       await at(3, "casa");
       equal(await language(), "es");

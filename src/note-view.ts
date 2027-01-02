@@ -16,7 +16,7 @@ import {
   type Entry,
   type SavedBlock,
 } from "./core/note-format";
-import { editorPassage, learnedLine } from "./core/text-language";
+import { editorPassage } from "./core/text-language";
 import type { LanguageCode } from "./core/types";
 import { t } from "./i18n";
 import type { Library } from "./library";
@@ -98,7 +98,7 @@ function segmentsOf(node: Node): Segment[] {
   const element = node as Element;
   if (element.matches("button, rt, rp, .internal-embed, .footnote-ref"))
     return [];
-  if (element.matches("br")) return [{ text: " " }];
+  if (element.matches("br")) return [{ text: "\n" }];
   const segments = [...element.childNodes].flatMap(segmentsOf);
   const reading =
     element.matches("ruby") && element.querySelector("rt")?.textContent?.trim();
@@ -140,15 +140,13 @@ function passage(
   position: number | undefined,
   restore: (() => void)[] = [],
 ): Paragraph[] {
-  const own = (element: Element) =>
-    element.closest(".callout, .internal-embed") === callout &&
-    learnedLine(ownText(element).trim(), true);
+  const block = "p, h1, h2, h3, h4, h5, h6";
   return [
     ...callout.querySelectorAll<HTMLElement>(
-      ".callout-content :is(p, h1, h2, h3, h4, h5, h6, li:not(:has(> p)))",
+      `.callout-content :is(${block}, li:not(:has(> :is(${block}))))`,
     ),
   ]
-    .filter(own)
+    .filter((own) => own.closest(".callout, .internal-embed") === callout)
     .map((block, index) => {
       rubies(block, restore);
       const element = block.matches("li") ? itemText(block, restore) : block;
@@ -447,7 +445,8 @@ export class NoteView {
     ).finally(() => component.unload());
     const callout = element.querySelector<HTMLElement>(selector);
     const language = calloutLanguage(callout?.dataset.callout ?? "");
-    if (!callout || !language || this.disposed) return;
+    if (!callout || !language || this.disposed || view.file?.path !== path)
+      return;
     this.speech.play({
       kind: "word",
       lines: passage(callout, language, path, first).flatMap(

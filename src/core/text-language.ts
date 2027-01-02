@@ -2,7 +2,7 @@ import { languageName } from "./languages";
 import { calloutLanguage, entryMarker, readNote } from "./note-format";
 import { NoteContext } from "./save-plan";
 
-const quote = /^[ \t]{0,3}>[ \t]?/u;
+const quote = /^ {0,3}>[ \t]?/u;
 const header = /^([ \t]*\[!)([^\]]+)(\][+-]?)([ \t]*)(.*)$/u;
 const list = /^[ \t]*(?:[-+*]|\d{1,9}[.)])[ \t]+(.*)$/u;
 const heading = /^ {0,3}#{1,6}(?:[ \t]|$)/u;
@@ -172,7 +172,7 @@ export function planLanguageMark(
         "> [!vocab-" + tag + "] " + selfName(tag),
         ...lines
           .slice(target.first, target.last + 1)
-          .map((line) => (line.trim() ? "> " + line : ">")),
+          .map((line) => (line ? "> " + line : ">")),
       ],
     };
   }
@@ -207,6 +207,8 @@ export function planLanguageMark(
       : rule.test(text[0] ?? "")
   )
     text.unshift("");
+  // A rule under the callout would make the last line a heading.
+  if (underline.test(lines[callout.last + 1] ?? "")) text.push("");
   const context = new NoteContext();
   text.forEach((line) => context.visible(line, 1));
   // The end of the callout also ended this block.
