@@ -12,6 +12,7 @@ const NOTE = `한국어 머리말.
 > Otra línea
 > del mismo párrafo.
 > 같은 문단에 적은 뜻.
+> 🌐 Another **line**.
 
 > [!vocab-fr] français
 > Il fait beau ce matin.
@@ -149,6 +150,56 @@ await suite(
       await app.run(() => window.speak({ type: "finished" }));
     },
 
+    "a translation in a paragraph is not marked as the language of the passage":
+      async (app) => {
+        const languages = () =>
+          app.run(
+            (selector) =>
+              [
+                ...document.querySelector(selector).querySelectorAll("strong"),
+              ].map((element) => [
+                element.textContent,
+                element.closest("[lang]").lang,
+              ]),
+            callout(0),
+          );
+        equal(await languages(), [
+          ["casa", "es"],
+          ["line", ""],
+        ]);
+      },
+
+    "strict line breaks: a line is still a line": async (app) => {
+      const strict = (on) =>
+        app.run((on) => {
+          window.app.vault.setConfig("strictLineBreaks", on);
+          window.app.workspace.activeLeaf.view.previewMode.rerender(true);
+        }, on);
+      await strict(true);
+      await app.until(() => {
+        const [first] = window.e2e
+          .leaf()
+          .querySelectorAll(".markdown-preview-view .callout");
+        return first?.querySelector("button") && !first.querySelector("br");
+      });
+      await number(app);
+      await app.press(`${callout(0)} .callout-title ${PLAY}`);
+      equal(
+        (await said(app)).map(([, text]) => text),
+        [
+          "La casa es grande.",
+          "Vivimos aquí.",
+          "Otra línea del mismo párrafo.",
+        ],
+      );
+      await app.run(() => window.speak({ type: "finished" }));
+      await strict(false);
+      await app.until(() =>
+        window.e2e.leaf().querySelector(".markdown-preview-view .callout br"),
+      );
+      await number(app);
+    },
+
     "one paragraph: it is marked while it is read, and its button stops it":
       async (app) => {
         const paragraph = `${callout(0)} .callout-content ${PLAY}`;
@@ -210,7 +261,7 @@ await suite(
       app,
     ) => {
       await app.open("mixed.md", { mode: "live", wait: ".cm-content" });
-      await select(app, [12, 3]);
+      await select(app, [13, 3]);
       await command(app, "play-word");
       equal(await said(app), [["fr", "Il fait beau ce matin."]]);
       await app.run(() => window.speak({ type: "finished" }));
@@ -283,9 +334,9 @@ await suite(
         const ch = NOTE.split("\n")[line].indexOf(word);
         return select(app, [line, ch], [line, ch + word.length]);
       };
-      await at(12, "beau");
+      await at(13, "beau");
       equal(await language(), "fr");
-      await at(21, "casa");
+      await at(22, "casa");
       equal(await language(), "es");
       await at(3, "casa");
       equal(await language(), "es");

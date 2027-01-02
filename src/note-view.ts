@@ -16,7 +16,7 @@ import {
   type Entry,
   type SavedBlock,
 } from "./core/note-format";
-import { editorPassage } from "./core/text-language";
+import { editorPassage, learnedLine } from "./core/text-language";
 import type { LanguageCode } from "./core/types";
 import { t } from "./i18n";
 import type { Library } from "./library";
@@ -90,7 +90,10 @@ function rubies(element: HTMLElement, restore: (() => void)[]): void {
 
 function segmentsOf(node: Node): Segment[] {
   if (node.nodeType === Node.TEXT_NODE) {
-    const text = (node.textContent ?? "").replace(/\s+/gu, " ");
+    // With strict line breaks a new line of the note is only white space here.
+    const text = (node.textContent ?? "").replace(/\s+/gu, (space) =>
+      space.includes("\n") ? "\n" : " ",
+    );
     const newLine = node.previousSibling?.nodeName === "BR";
     return [{ text: newLine ? text.trimStart() : text }];
   }
@@ -127,6 +130,27 @@ function itemText(item: HTMLElement, restore: (() => void)[]): HTMLElement {
   return text;
 }
 
+/** Takes the lines with the sign of another language out of the marked text. */
+function unmarkOtherLines(element: HTMLElement, restore: (() => void)[]): void {
+  let line: ChildNode[] = [];
+  const end = () => {
+    const [first] = line;
+    if (first && !learnedLine(line.map(ownText).join("").trim(), true)) {
+      const span = element.ownerDocument.createElement("span");
+      span.lang = "";
+      first.before(span);
+      span.append(...line);
+      restore.push(() => span.replaceWith(...span.childNodes));
+    }
+    line = [];
+  };
+  for (const node of [...element.childNodes]) {
+    if (node.nodeName === "BR") end();
+    else line.push(node);
+  }
+  end();
+}
+
 interface Paragraph {
   element: HTMLElement;
   lines: Spoken[];
@@ -153,6 +177,7 @@ function passage(
       const segments = segmentsOf(element);
       const identity = [position, index, segments.map(({ text }) => text)];
       const lines = spokenParagraph(segments, language, path, identity);
+      if (lines.length) unmarkOtherLines(element, restore);
       return { element, lines };
     })
     .filter(({ lines }) => lines.length);
