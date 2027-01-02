@@ -22,7 +22,7 @@ Requires Obsidian 1.11.5 or later.
 1. Select a word in a note and run the command **Use selected word**, or open the panel and type one. You can also type a word in your translation language to find equivalent expressions.
 2. Dialogues that you already saved appear first. Looking up a word never asks an AI.
 3. Choose 3 or about 10 new dialogues and get them in one of two ways:
-   - **Make dialogues** sends the request directly to the selected AI service and model.
+   - **Make dialogues** sends the request directly to the selected AI service and model. To see the request and confirm it each time, turn off **Send without asking** in the settings.
    - **Copy request** puts the request on the clipboard. Paste it into any AI chat, then bring the answer back with **Paste answer**.
 4. Check the draft. Edit a line, or clear the ones you do not want. Dialogues that you already have are marked.
 5. Choose a new note, the end of the open note or the end of another note. The panel shows the exact text that will be added. **Save** writes it, and **Undo** takes it back as long as the note has not been changed since.
@@ -106,7 +106,7 @@ API-key services work on phones and tablets. The ChatGPT plan works only on a co
 
 ## What goes where
 
-The panel shows which service or address gets the request. When you choose **Make dialogues**, Vocab Duet sends the word and its instructions. It also sends the usages and situations that you saved for this word, so that you get new ones. The panel lists them under **Tell the AI what I already have**, which is on until you turn it off. Nothing else from your notes is sent. Opening the model list asks each connected service for its models. Requests to an `http` address on another device are not encrypted.
+The panel shows which service or address gets the request. When you choose **Make dialogues**, Vocab Duet sends the word and its instructions at once, or after you confirm if **Send without asking** is off. It also sends the usages and situations that you saved for this word, so that you get new ones. The panel lists them under **Tell the AI what I already have**, which is on until you turn it off. Nothing else from your notes is sent. Opening the model list asks each connected service for its models. Requests to an `http` address on another device are not encrypted.
 
 AI answers can contain mistakes. Check a dialogue before you learn it.
 
