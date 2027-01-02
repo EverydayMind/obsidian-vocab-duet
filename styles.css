@@ -145,6 +145,11 @@ button.vocab-duet-play {
   font-size: var(--font-ui-small);
 }
 
+.vocab-duet-time {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
 .vocab-duet-model {
   margin-block-end: var(--size-4-3);
 }

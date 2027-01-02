@@ -16,17 +16,21 @@ import {
   addressOf,
   addressProblem,
   connectionName,
+  editableAddress,
   headersFor,
   loopback,
   readModel,
   sameModel,
   services,
   type Connection,
+  type Effort,
   type Model,
 } from "./services";
 
 const modelKey = "vocab-duet-model";
 const recentKey = "vocab-duet-recent-models";
+/** These hardly reason unless asked to, and their services do not say so. */
+const quiet = /^gpt-5\.[1-4](?:-|$)|^gemma|flash-lite/u;
 
 export type Result = ({ ok: true } & Reply) | { ok: false; message: string };
 
@@ -40,6 +44,7 @@ export class Ai {
     private http: Http,
     readonly connections: () => readonly Connection[],
     private changed: () => void,
+    private chosenEffort: () => Effort | undefined,
   ) {
     this.chatgpt = new ChatGpt(app.secretStorage, http, () =>
       this.update("chatgpt"),
@@ -211,6 +216,54 @@ export class Ai {
     }
   }
 
+  /**
+   * Nothing for a model that may not reason: asking for little reasoning
+   * would turn it on. A server of one's own does not tell.
+   */
+  private async effort(
+    connection: Connection,
+    model: Model,
+    key: string,
+    signal: AbortSignal,
+  ): Promise<Effort | undefined> {
+    const { kind } = connection;
+    if (!this.chosenEffort() || editableAddress(kind)) return;
+    let reasons = kind === "openrouter" ? model.reasons : !quiet.test(model.id);
+    if (reasons === undefined) {
+      // Chosen in an older version or typed by hand.
+      reasons = await this.lookUp(connection, model);
+      signal.throwIfAborted();
+      const now = this.selection();
+      if (
+        !now ||
+        !sameModel(now.model, model) ||
+        this.key(now.connection) !== key
+      )
+        throw new AiError("cancelled");
+      if (reasons !== undefined) {
+        const known = { ...model, reasons };
+        this.app.saveLocalStorage(modelKey, known);
+        this.remember(known);
+      }
+    }
+    return reasons ? this.chosenEffort() : undefined;
+  }
+
+  /** The dialogues do not wait long for a list that does not come. */
+  private async lookUp(
+    connection: Connection,
+    model: Model,
+  ): Promise<boolean | undefined> {
+    let timer = 0;
+    const late = new Promise<[]>((resolve) => {
+      timer = window.setTimeout(() => resolve([]), 3000);
+    });
+    const list = this.models(connection).catch(() => []);
+    const models = await Promise.race([list, late]);
+    window.clearTimeout(timer);
+    return models.find((other) => sameModel(other, model))?.reasons;
+  }
+
   private async make(
     connection: Connection,
     model: Model,
@@ -219,8 +272,17 @@ export class Ai {
     signal: AbortSignal,
   ): Promise<Result> {
     const { kind } = connection;
-    const send = (token: string, structured = true) => {
-      const { path, body } = wireRequest(kind, model.id, input, structured);
+    let effort = await this.effort(connection, model, key, signal);
+    signal.throwIfAborted();
+    let structured = kind !== "chatgpt";
+    const send = (token: string) => {
+      const { path, body } = wireRequest(
+        kind,
+        model.id,
+        input,
+        structured,
+        effort,
+      );
       return this.send(
         connection,
         jsonRequest(
@@ -230,16 +292,28 @@ export class Ai {
         ),
       );
     };
-    let response =
-      kind === "chatgpt"
-        ? await this.chatgpt.request(send, signal)
-        : await send(key);
-    signal.throwIfAborted();
-    if (
-      kind !== "chatgpt" &&
-      (response.status === 400 || response.status === 422)
-    )
-      response = await send(key, false);
+    // All with one token, so that no other account gets the request.
+    const ask = async (token: string) => {
+      let response = await send(token);
+      // Not every model takes an effort or a schema. The error may say which.
+      while (
+        (effort || structured) &&
+        (response.status === 400 || response.status === 422)
+      ) {
+        signal.throwIfAborted();
+        if (
+          effort &&
+          (!structured || /effort|reason|think/iu.test(response.text))
+        )
+          effort = undefined;
+        else structured = false;
+        response = await send(token);
+      }
+      return response;
+    };
+    const response = await (kind === "chatgpt"
+      ? this.chatgpt.request(ask, signal)
+      : ask(key));
     signal.throwIfAborted();
     if (!successful(response.status))
       throw httpError(kind, response.status, response.text, key);

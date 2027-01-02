@@ -31,6 +31,7 @@ test("repairs broken settings, preserves unknown fields and localizes the defaul
     }),
   ).toEqual({
     folder: "어휘",
+    effort: "low",
     languages: [
       { code: "en", folder: "어휘/영어" },
       { code: "ja", folder: "어휘/일본어" },
@@ -53,6 +54,13 @@ test("repairs broken settings, preserves unknown fields and localizes the defaul
         readSettings({ sendWithoutAsking }).sendWithoutAsking,
     ),
   ).toEqual([false, true, true]);
+  for (const [saved, effort] of [
+    [undefined, "low"],
+    ["max", "low"],
+    ["high", "high"],
+    ["default", "default"],
+  ])
+    expect(readSettings({ effort: saved }).effort).toBe(effort);
   expect(readSettings(null).folder).toBe("어휘");
   expect(readSettings({ folder: "" }).folder).toBe("");
   expect(readSettings({ folder: "/" }).folder).toBe("어휘");

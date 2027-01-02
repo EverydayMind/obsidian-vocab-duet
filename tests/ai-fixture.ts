@@ -1,7 +1,7 @@
 import type { App } from "obsidian";
 import { Ai } from "../src/ai";
 import type { Http } from "../src/ai/http";
-import type { Connection } from "../src/ai/services";
+import type { Connection, Effort } from "../src/ai/services";
 import type { DialogueRequest } from "../src/core/prompt";
 
 const schema = { type: "object", additionalProperties: false };
@@ -18,7 +18,11 @@ export const local: Connection = {
   address: "http://localhost:8000/v1",
 };
 
-export function fixture(http: Http, connections: Connection[] = [local]) {
+export function fixture(
+  http: Http,
+  connections: Connection[] = [local],
+  effort?: Effort,
+) {
   const secrets = new Map<string, string>();
   const storage = new Map<string, unknown>();
   const app = {
@@ -35,6 +39,7 @@ export function fixture(http: Http, connections: Connection[] = [local]) {
       http,
       () => connections,
       () => {},
+      () => effort,
     ),
     app,
     secrets,

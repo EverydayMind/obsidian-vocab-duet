@@ -27,6 +27,15 @@ function price(value: unknown): string | undefined {
   );
 }
 
+function reasons(value: unknown): boolean {
+  const {
+    mandatory,
+    default_enabled: enabled,
+    default_effort: effort,
+  } = object(value);
+  return (mandatory === true || enabled === true) && effort !== "minimal";
+}
+
 function listed(connection: Connection, value: unknown): ListedModel[] {
   const raw = object(value);
   const { kind } = connection;
@@ -44,7 +53,9 @@ function listed(connection: Connection, value: unknown): ListedModel[] {
       connection: connection.id,
       id,
       name,
-      price: kind === "openrouter" ? price(raw.pricing) : undefined,
+      ...(kind === "openrouter"
+        ? { price: price(raw.pricing), reasons: reasons(raw.reasoning) }
+        : {}),
     },
   ];
 }

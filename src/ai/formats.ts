@@ -1,7 +1,7 @@
 import { schemaInstruction, type DialogueRequest } from "../core/prompt";
 import { t, type Message } from "../i18n";
 import { array, errorDetail, json, object, string } from "./http";
-import { services, type Kind } from "./services";
+import { services, type Effort, type Kind } from "./services";
 
 export class AiError extends Error {
   constructor(key: Message, detail = "") {
@@ -14,6 +14,7 @@ export function wireRequest(
   model: string,
   input: DialogueRequest,
   structured = true,
+  effort?: Effort,
 ) {
   const { userPrompt, schema, schemaName } = input;
   const system = input.systemPrompt + "\n\n" + schemaInstruction(schema);
@@ -33,6 +34,7 @@ export function wireRequest(
           ],
           store: false,
           stream: true,
+          ...(effort ? { reasoning: { effort } } : {}),
           // The ChatGPT plan is not documented to take a schema.
           ...(structured && kind !== "chatgpt"
             ? {
@@ -56,8 +58,15 @@ export function wireRequest(
           system,
           messages: [user],
           max_tokens: 16000,
-          ...(structured
-            ? { output_config: { format: { type: "json_schema", schema } } }
+          ...(structured || effort
+            ? {
+                output_config: {
+                  ...(effort ? { effort } : {}),
+                  ...(structured
+                    ? { format: { type: "json_schema", schema } }
+                    : {}),
+                },
+              }
             : {}),
         },
       };
@@ -68,6 +77,11 @@ export function wireRequest(
           model,
           messages: [{ role: "system", content: system }, user],
           ...(kind === "openrouter" ? { max_tokens: 16000 } : {}),
+          ...(!effort
+            ? {}
+            : kind === "openrouter"
+              ? { reasoning: { effort } }
+              : { reasoning_effort: effort }),
           ...(structured
             ? {
                 response_format: {

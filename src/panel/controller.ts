@@ -55,6 +55,7 @@ export class Controller {
   matches: Match[] = [];
   findState: FindState = "idle";
   running = false;
+  private started = 0;
   requestMessage = "";
   pasteOpen = false;
   pasted = "";
@@ -386,6 +387,7 @@ export class Controller {
       return;
     const revision = this.revision;
     this.running = true;
+    this.started = Date.now();
     this.requestMessage = "";
     this.notify();
     try {
@@ -420,6 +422,10 @@ export class Controller {
 
   cancel(): void {
     this.ai.cancel();
+  }
+
+  get seconds(): number {
+    return Math.max(0, Math.floor((Date.now() - this.started) / 1000));
   }
 
   private async accept(

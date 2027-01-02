@@ -176,8 +176,8 @@ export class ModelPicker extends FuzzySuggestModal<Choice> {
 
   override onChooseItem(item: Choice): void {
     if (!this.ai.connections().some(({ id }) => id === item.connection)) return;
-    const { connection, id, name } = item;
-    this.ai.select({ connection, id, name });
+    const { connection, id, name, reasons } = item;
+    this.ai.select({ connection, id, name, reasons });
     this.picked();
   }
 }

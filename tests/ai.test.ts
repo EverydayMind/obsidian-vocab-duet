@@ -1,4 +1,4 @@
-import { expect, test, vi } from "vitest";
+import { expect, test, vi, type Mock } from "vitest";
 import { httpError, readWireReply, wireRequest } from "../src/ai/formats";
 import type { Http } from "../src/ai/http";
 import { listModels } from "../src/ai/models";
@@ -6,12 +6,14 @@ import {
   normalizeAddress,
   readConnections,
   type Connection,
+  type Kind,
 } from "../src/ai/services";
 import { schemaInstruction } from "../src/core/prompt";
 import { readSettings } from "../src/settings";
 
 import { fixture, input, local } from "./ai-fixture";
 
+vi.stubGlobal("window", globalThis);
 const { schema } = input;
 const system = "System\n\n" + schemaInstruction(schema);
 const user = { role: "user", content: "User" };
@@ -63,6 +65,218 @@ test("makes the three wire bodies with the full schema instruction", () => {
     ...plan.body,
     text: { format: { type: "json_schema", ...structure.json_schema } },
   });
+});
+
+test("puts the effort where each service reads it", () => {
+  const body = (kind: Kind, structured?: boolean) =>
+    wireRequest(kind, "one", input, structured, "low").body;
+  for (const kind of ["openai", "chatgpt"] as const)
+    expect(body(kind)).toMatchObject({ reasoning: { effort: "low" } });
+  expect(body("openrouter")).toMatchObject({ reasoning: { effort: "low" } });
+  expect(body("openrouter")).not.toHaveProperty("reasoning_effort");
+  expect(body("gemini")).toMatchObject({ reasoning_effort: "low" });
+  expect(body("gemini")).not.toHaveProperty("reasoning");
+  expect(body("anthropic")).toMatchObject({
+    output_config: { effort: "low", format: { type: "json_schema", schema } },
+  });
+  expect(body("anthropic", false)).toMatchObject({
+    output_config: { effort: "low" },
+  });
+});
+
+const sent = (http: Mock<Http>, index = 0) =>
+  JSON.parse(http.mock.calls[index]?.[0].body as string) as Record<
+    string,
+    unknown
+  >;
+const gemini: Connection = { id: "gemini", kind: "gemini", secret: "key" };
+const openrouter: Connection = {
+  id: "openrouter",
+  kind: "openrouter",
+  secret: "key",
+};
+
+test("gives up the effort or the schema, whichever the service names", async () => {
+  const refuse = (message: string) => ({
+    status: 400,
+    text: JSON.stringify({ error: { message } }),
+  });
+  const http = vi
+    .fn<Http>()
+    .mockResolvedValueOnce(refuse("This model does not support thinking."))
+    .mockResolvedValueOnce({ status: 200, text: completed })
+    .mockResolvedValueOnce(refuse("Unknown field response_format."))
+    .mockResolvedValueOnce({ status: 200, text: completed })
+    .mockResolvedValue(refuse("Bad request."));
+  const { ai, secrets } = fixture(http, [gemini], "low");
+  secrets.set("key", "value");
+  ai.select({ connection: "gemini", id: "one", name: "One" });
+  expect(await ai.generate(input)).toMatchObject({ ok: true });
+  expect(sent(http, 1)).toHaveProperty("response_format");
+  expect(sent(http, 1)).not.toHaveProperty("reasoning_effort");
+  expect(await ai.generate(input)).toMatchObject({ ok: true });
+  expect(sent(http, 3)).not.toHaveProperty("response_format");
+  expect(sent(http, 3)).toHaveProperty("reasoning_effort", "low");
+  expect(await ai.generate(input)).toMatchObject({ ok: false });
+  expect(http).toHaveBeenCalledTimes(7);
+  expect(Object.keys(sent(http, 6))).toEqual(["model", "messages"]);
+});
+
+test.each([
+  ["gpt-6-luna", true],
+  ["gpt-5.5", true],
+  ["gpt-5", true],
+  ["gpt-5.1", false],
+  ["gpt-5.4-mini", false],
+  ["gemini-2.5-flash-lite", false],
+  ["gemini-4-carbon", true],
+  ["gemma-4-31b-it", false],
+])("does not make the quiet model %s reason", async (id, reasons) => {
+  const http = vi.fn<Http>().mockResolvedValue({
+    status: 200,
+    text: completed,
+  });
+  const { ai, secrets } = fixture(http, [gemini], "low");
+  secrets.set("key", "value");
+  ai.select({ connection: "gemini", id, name: id });
+  await ai.generate(input);
+  expect("reasoning_effort" in sent(http)).toBe(reasons);
+});
+
+test("does not ask a server of one's own for an effort", async () => {
+  const http = vi.fn<Http>().mockResolvedValue({
+    status: 200,
+    text: completed,
+  });
+  const { ai } = fixture(http, [local], "low");
+  ai.select({ connection: local.id, id: "one", name: "One" });
+  await ai.generate(input);
+  expect(sent(http)).not.toHaveProperty("reasoning_effort");
+});
+
+const routed = JSON.stringify({
+  data: [
+    ["always", { mandatory: true }],
+    ["usually", { mandatory: false, default_enabled: true }],
+    ["on-request", { mandatory: false, default_enabled: false }],
+    ["untold", { mandatory: false }],
+    ["hardly", { default_enabled: true, default_effort: "minimal" }],
+    ["never", undefined],
+  ].map(([id, reasoning]) => ({
+    id,
+    architecture: { output_modalities: ["text"] },
+    reasoning,
+  })),
+});
+
+test.each([
+  ["always", true],
+  ["usually", true],
+  ["on-request", false],
+  ["untold", false],
+  ["hardly", false],
+  ["never", false],
+])(
+  "looks up once whether the OpenRouter model '%s' reasons by default",
+  async (id, reasons) => {
+    const http = vi.fn<Http>((request) =>
+      Promise.resolve({
+        status: 200,
+        text: request.url.endsWith("/models") ? routed : completed,
+      }),
+    );
+    const { ai, secrets } = fixture(http, [openrouter], "low");
+    secrets.set("key", "value");
+    ai.select({ connection: "openrouter", id, name: id });
+    await ai.generate(input);
+    expect(http).toHaveBeenCalledTimes(2);
+    expect("reasoning" in sent(http, 1)).toBe(reasons);
+    expect(ai.model).toEqual({
+      connection: "openrouter",
+      id,
+      name: id,
+      reasons,
+    });
+    expect(ai.recent).toEqual([ai.model]);
+    ai.update("openrouter");
+    await ai.generate(input);
+    expect(http).toHaveBeenCalledTimes(3);
+    expect("reasoning" in sent(http, 2)).toBe(reasons);
+  },
+);
+
+test("asks without an effort if the model list fails, and for nothing once cancelled", async () => {
+  let list!: (response: { status: number; text: string }) => void;
+  const http = vi
+    .fn<Http>()
+    .mockResolvedValueOnce({ status: 503, text: "" })
+    .mockResolvedValueOnce({ status: 200, text: completed })
+    .mockReturnValueOnce(
+      new Promise((resolve) => {
+        list = resolve;
+      }),
+    );
+  const { ai, secrets } = fixture(http, [openrouter], "low");
+  secrets.set("key", "value");
+  ai.select({ connection: "openrouter", id: "always", name: "Always" });
+  expect(await ai.generate(input)).toMatchObject({ ok: true });
+  expect(sent(http, 1)).not.toHaveProperty("reasoning");
+  const pending = ai.generate(input);
+  ai.cancel();
+  expect(await pending).toMatchObject({ ok: false });
+  list({ status: 200, text: routed });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(http).toHaveBeenCalledTimes(3);
+});
+
+test("sends nothing if the model or the key changed during the look-up", async () => {
+  for (const change of ["model", "key", "secret", "service", "nothing"]) {
+    let list!: (response: { status: number; text: string }) => void;
+    const http = vi
+      .fn<Http>()
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          list = resolve;
+        }),
+      )
+      .mockResolvedValue({ status: 200, text: completed });
+    const connections = [{ ...openrouter }];
+    const { ai, secrets } = fixture(http, connections, "low");
+    secrets.set("key", "value");
+    secrets.set("second", "other");
+    ai.select({ connection: "openrouter", id: "always", name: "Always" });
+    const pending = ai.generate(input);
+    if (change === "secret") connections[0]!.secret = "second";
+    if (change === "service") connections.pop();
+    if (change === "model")
+      ai.select({ connection: "openrouter", id: "never", name: "Never" });
+    if (change === "key") secrets.set("key", "other");
+    list({ status: 200, text: routed });
+    expect((await pending).ok).toBe(change === "nothing");
+    expect(http).toHaveBeenCalledTimes(change === "nothing" ? 2 : 1);
+    expect(ai.model?.reasons).toBe(change === "nothing" ? true : undefined);
+  }
+});
+
+test("waits three seconds at most for the model list", async () => {
+  vi.useFakeTimers();
+  try {
+    const http = vi
+      .fn<Http>()
+      .mockReturnValueOnce(new Promise(() => {}))
+      .mockResolvedValue({ status: 200, text: completed });
+    const { ai, secrets } = fixture(http, [openrouter], "low");
+    secrets.set("key", "value");
+    ai.select({ connection: "openrouter", id: "always", name: "Always" });
+    const pending = ai.generate(input);
+    await vi.advanceTimersByTimeAsync(2900);
+    expect(http).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(await pending).toMatchObject({ ok: true });
+    expect(sent(http, 1)).not.toHaveProperty("reasoning");
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 test.each([400, 422])(
@@ -355,18 +569,21 @@ test("filters real list shapes by text modality and whole words", async () => {
       id: "openai/gpt-oss",
       name: "GPT OSS",
       price: "$0.30 / $1.20 (per million tokens)",
+      reasons: false,
     },
     {
       connection: "openrouter",
       id: "provider/realtime-text",
       name: "provider/realtime-text",
       price: "Free",
+      reasons: false,
     },
     {
       connection: "openrouter",
       id: "provider/small",
       name: "provider/small",
       price: "$0.004 / $0.075 (per million tokens)",
+      reasons: false,
     },
   ]);
   const ids = [

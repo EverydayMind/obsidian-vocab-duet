@@ -16,7 +16,7 @@ import {
 import { ModelPicker } from "./model-picker";
 import { languageName } from "../core/languages";
 import { sceneIcon } from "../core/scenes";
-import { pluginName, saveLabel, t, uiLocale } from "../i18n";
+import { pluginName, saveLabel, secondsLabel, t, uiLocale } from "../i18n";
 import { currentNote } from "../selected-word";
 import type { Speech } from "../speech";
 import {
@@ -85,6 +85,7 @@ export class PanelView extends ItemView {
   private unsubscribe?: () => void;
   private chooser?: ChooseNote;
   private picker?: ModelPicker;
+  private timer = 0;
   private radioName = `vocab-duet-target-${++panelCount}`;
 
   constructor(
@@ -209,6 +210,7 @@ export class PanelView extends ItemView {
     this.unsubscribe = undefined;
     this.chooser?.close();
     this.picker?.close();
+    window.clearInterval(this.timer);
     this.contentEl.empty();
   }
 
@@ -232,6 +234,7 @@ export class PanelView extends ItemView {
   private drawRequest(parent: HTMLElement): void {
     const control = this.controller;
     const knownOpen = parent.querySelector("details")?.open ?? false;
+    window.clearInterval(this.timer);
     parent.empty();
     parent.createEl("h4", { text: t("request") });
     const connections = this.ai.connections();
@@ -315,6 +318,7 @@ export class PanelView extends ItemView {
     });
     if (control.running) {
       buttons.createSpan({ text: t("running"), attr: { role: "status" } });
+      this.showTime(buttons);
       action(buttons, t("cancel"), () => control.cancel());
     }
     if (control.requestMessage)
@@ -322,6 +326,14 @@ export class PanelView extends ItemView {
         text: control.requestMessage,
         attr: { role: "status" },
       });
+  }
+
+  /** Outside the status, so that no screen reader announces every second. */
+  private showTime(parent: HTMLElement): void {
+    const time = parent.createSpan({ cls: "vocab-duet-time" });
+    const show = () => time.setText(secondsLabel(this.controller.seconds));
+    show();
+    this.timer = window.setInterval(show, 1000);
   }
 
   private drawTargets(parent: HTMLElement): void {

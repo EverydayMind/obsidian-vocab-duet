@@ -72,6 +72,7 @@ export default class VocabDuetPlugin extends Plugin {
       (request) => this.http(request),
       () => settings.connections,
       () => this.controller.settingsChanged(),
+      () => (settings.effort === "default" ? undefined : settings.effort),
     );
     const speech = new Speech(
       app,

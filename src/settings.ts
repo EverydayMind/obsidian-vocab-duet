@@ -14,8 +14,10 @@ import type { Ai } from "./ai";
 import { AiSettings } from "./ai-settings";
 import {
   connectionName,
+  efforts,
   readConnections,
   type Connection,
+  type Effort,
 } from "./ai/services";
 import { languageName, languageTag, primary } from "./core/languages";
 import { isKorean, t, uiLocale } from "./i18n";
@@ -40,6 +42,8 @@ export interface Settings extends Record<string, unknown> {
   translation: string;
   size: "quick" | "full";
   connections: Connection[];
+  /** How long a model may think; `default` leaves that to the model. */
+  effort: Effort | "default";
   /** Chosen in 0.1.0 for all devices; each device now has its own choice. */
   speechPlugin: string;
   includeKnown: boolean;
@@ -95,6 +99,8 @@ function readLanguages(items: unknown, base: string): LearnedLanguage[] {
   return [...languages.values()];
 }
 
+const effortChoices = [...efforts, "default"] as const;
+
 export function readSettings(data: unknown): Settings {
   const raw =
     data && typeof data === "object" && !Array.isArray(data)
@@ -139,6 +145,7 @@ export function readSettings(data: unknown): Settings {
       languages[0]!.code,
     size: raw.size === "full" ? "full" : "quick",
     connections: readConnections(raw.connections),
+    effort: effortChoices.find((effort) => effort === raw.effort) ?? "low",
     speechPlugin: typeof raw.speechPlugin === "string" ? raw.speechPlugin : "",
     includeKnown:
       typeof raw.includeKnown === "boolean" ? raw.includeKnown : true,
@@ -249,6 +256,7 @@ export class SettingsTab extends PluginSettingTab {
         },
       },
       { name: t("model"), render: (row) => this.aiSettings.pick(row) },
+      { name: t("effort"), render: (row) => this.effort(row) },
       ...this.settings.connections.map((connection) => ({
         name: connectionName(connection),
         render: (row: Setting) => this.aiSettings.connection(row, connection),
@@ -363,6 +371,18 @@ export class SettingsTab extends PluginSettingTab {
           ).open();
         }),
     );
+  }
+
+  private effort(row: Setting): void {
+    row.setDesc(t("effortInfo")).addDropdown((select) => {
+      for (const effort of effortChoices)
+        select.addOption(effort, t(`effort_${effort}`));
+      select.setValue(this.settings.effort).onChange(async (value) => {
+        this.settings.effort =
+          effortChoices.find((effort) => effort === value) ?? "low";
+        await this.persist();
+      });
+    });
   }
 
   private sending(row: Setting): void {

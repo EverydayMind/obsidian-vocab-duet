@@ -62,7 +62,12 @@ export interface Model {
   connection: string;
   id: string;
   name: string;
+  /** Whether it really reasons unasked. Only OpenRouter tells. */
+  reasons?: boolean;
 }
+
+export const efforts = ["low", "medium", "high"] as const;
+export type Effort = (typeof efforts)[number];
 
 export const kinds = Object.keys(services) as Kind[];
 export const planUsage = "https://chatgpt.com/settings/usage";
@@ -171,14 +176,19 @@ export function readConnections(value: unknown): Connection[] {
 }
 
 export function readModel(value: unknown): Model | undefined {
-  const { connection, id, name } = object(value);
+  const { connection, id, name, reasons } = object(value);
   if (
     typeof connection === "string" &&
     typeof id === "string" &&
     id &&
     typeof name === "string"
   )
-    return { connection, id, name };
+    return {
+      connection,
+      id,
+      name,
+      ...(typeof reasons === "boolean" ? { reasons } : {}),
+    };
 }
 
 export function sameModel(first: Model, second: Model): boolean {

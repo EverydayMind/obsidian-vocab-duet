@@ -9,6 +9,7 @@ import {
 } from "../src/ai/chatgpt/oauth";
 import { readWireReply } from "../src/ai/formats";
 import type { Http } from "../src/ai/http";
+import type { Effort } from "../src/ai/services";
 import { fixture, input } from "./ai-fixture";
 
 const redirect = "http://127.0.0.1:12121/auth/callback";
@@ -189,8 +190,13 @@ test("verifies an RSA ID token and rejects seven signed or tampered variants", a
     await expect(verify(variant)).rejects.toThrow(/sign in/u);
 });
 
-function connected(http: Http, expires = 1000, obtainedAgo = 90000) {
-  const { ai, secrets } = fixture(http, [connection]);
+function connected(
+  http: Http,
+  expires = 1000,
+  obtainedAgo = 90000,
+  effort?: Effort,
+) {
+  const { ai, secrets } = fixture(http, [connection], effort);
   secrets.set(
     secretId,
     JSON.stringify({
@@ -219,6 +225,48 @@ const rotated = response({
   access_token: "new-token",
   refresh_token: "new-refresh",
   expires_in: 3600,
+});
+
+test("asks the plan again without an effort that it rejects", async () => {
+  const http = vi
+    .fn<Http>()
+    .mockResolvedValueOnce(
+      response({ error: { code: "subscription_sharing_unsupported" } }, 400),
+    )
+    .mockResolvedValueOnce({ status: 200, text: done })
+    .mockResolvedValue(response({}, 400));
+  const { ai } = connected(http, 600000, 0, "low");
+  expect(await ai.generate(input)).toMatchObject({ ok: true, text: "final" });
+  const efforts = () =>
+    http.mock.calls.map(
+      ([{ body }]) =>
+        (JSON.parse(body as string) as { reasoning?: object }).reasoning,
+    );
+  expect(efforts()).toEqual([{ effort: "low" }, undefined]);
+  expect(await ai.generate(input)).toMatchObject({ ok: false });
+  expect(efforts()).toHaveLength(4);
+});
+
+test("asks again with the same token when the account changes meanwhile", async () => {
+  const http = vi.fn<Http>();
+  const { ai, secrets } = connected(http, 600000, 0, "low");
+  http
+    .mockImplementationOnce(() => {
+      const record = secrets.get(secretId)!;
+      secrets.set(
+        secretId,
+        record
+          .replace('"original"', '"second"')
+          .replace("old-token", "second-token"),
+      );
+      return Promise.resolve(response({}, 400));
+    })
+    .mockResolvedValue({ status: 200, text: done });
+  await ai.generate(input);
+  expect(http.mock.calls.map(([{ headers }]) => headers)).toEqual([
+    { Authorization: "Bearer old-token" },
+    { Authorization: "Bearer old-token" },
+  ]);
 });
 
 test("shares one refresh and saves it even after a waiting generation is cancelled", async () => {

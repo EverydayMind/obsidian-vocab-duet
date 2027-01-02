@@ -100,13 +100,15 @@ Obsidian Keychain stores API keys and ChatGPT account details and tokens on the 
 
 A ChatGPT plan request uses your plan’s allowance. **Manage usage** opens your usage settings. API-key calls use the account and billing terms for that key. **Cancel** stops Vocab Duet from waiting for the answer. The AI service may still process the request and count or charge for it.
 
+**Reasoning effort** in the settings is **Low** at first. Models that reason before they answer are faster this way. If the dialogues contain too many mistakes, choose **Medium** or **High**, or **Model default** to leave it to the model. The setting applies to the ChatGPT plan, OpenAI, Claude and Gemini, and to models on OpenRouter, but only if the model reasons by default. For Ollama, LM Studio and your own server, set the effort there. The panel shows how long you have been waiting.
+
 ### On a phone
 
 API-key services work on phones and tablets. The ChatGPT plan works only on a computer. To use Ollama, LM Studio or another server on your computer, add an **OpenAI-compatible server** with the computer’s network address, such as `http://192.168.0.2:11434/v1`, and let that server accept connections from your network. A speech plugin must support mobile to play dialogues on a phone.
 
 ## What goes where
 
-The panel shows which service or address gets the request. When you choose **Make dialogues**, Vocab Duet sends the word and its instructions at once, or after you confirm if **Send without asking** is off. It also sends the usages and situations that you saved for this word, so that you get new ones. The panel lists them under **Tell the AI what I already have**, which is on until you turn it off. Nothing else from your notes is sent. Opening the model list asks each connected service for its models. Requests to an `http` address on another device are not encrypted.
+The panel shows which service or address gets the request. When you choose **Make dialogues**, Vocab Duet sends the word and its instructions at once, or after you confirm if **Send without asking** is off. It also sends the usages and situations that you saved for this word, so that you get new ones. The panel lists them under **Tell the AI what I already have**, which is on until you turn it off. Nothing else from your notes is sent. Opening the model list asks each connected service for its models. With a **Reasoning effort** other than **Model default**, Vocab Duet also reads OpenRouter’s list before the request if it does not know yet whether your model reasons by default. Requests to an `http` address on another device are not encrypted.
 
 AI answers can contain mistakes. Check a dialogue before you learn it.
 

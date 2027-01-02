@@ -30,7 +30,7 @@ const server = createServer((req, res) => {
       send(200, {
         choices: [{ finish_reason: "stop", message: { content: text } }],
       });
-    if (mode === "slow") setTimeout(reply, 1100);
+    if (mode === "slow") setTimeout(reply, 2500);
     else reply();
   });
 });
@@ -94,6 +94,25 @@ try {
               ?.textContent.includes("Missing list"),
           );
           await settings.pressText(picker, "dialogue-model");
+          const effort = [
+            ...(await settings.run(() =>
+              [...document.querySelectorAll(".setting-item")]
+                .filter((row) => row.textContent.startsWith("Reasoning effort"))
+                .flatMap((row) => {
+                  const select = row.querySelector("select");
+                  const before = select.value;
+                  select.value = "high";
+                  select.dispatchEvent(new Event("change"));
+                  return [before, select.length];
+                }),
+            )),
+          ];
+          equal(effort.join(), "low,4");
+          await app.until(() =>
+            window.app.plugins.plugins["vocab-duet"]
+              .loadData()
+              .then(({ effort }) => effort === "high"),
+          );
           await app.closeSettings();
           await openPanel(app);
           await find(app, "charge");
@@ -230,9 +249,13 @@ try {
         );
         mode = "slow";
         await button(app, "Make dialogues");
+        await app.until(
+          () =>
+            document.querySelector(".vocab-duet-time")?.textContent === "1 s",
+        );
         await button(app, "Cancel");
         await requestContains(app, "Stopped waiting");
-        await sleep(1200);
+        await sleep(1700);
         equal(
           await app.run(
             () => document.querySelectorAll(".vocab-duet-row").length,

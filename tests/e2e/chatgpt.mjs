@@ -215,10 +215,12 @@ await suite(
         "input",
         "instructions",
         "model",
+        "reasoning",
         "store",
         "stream",
       ]);
       equal(body.model, "plan-model");
+      equal(body.reasoning, { effort: "low" });
       ok(body.instructions.includes('"headwords"'), "no schema instruction");
       const settings = await app.settings();
       await settings.pressText(settingsButtons, "Sign out");

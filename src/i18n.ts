@@ -41,6 +41,13 @@ const en = {
   make: "Make dialogues",
   confirmSend: "Send this request?",
   send: "Send",
+  effort: "Reasoning effort",
+  effortInfo:
+    "With less reasoning the answer comes sooner but can contain more mistakes. Used for models of ChatGPT, OpenAI, Claude, Gemini and OpenRouter that reason by default.",
+  effort_low: "Low",
+  effort_medium: "Medium",
+  effort_high: "High",
+  effort_default: "Model default",
   sendWithoutAsking: "Send without asking",
   sendWithoutAskingInfo:
     "Make dialogues sends the request at once. Turn this off to see the request and confirm it each time.",
@@ -243,6 +250,13 @@ const ko: Record<keyof typeof en, string> = {
   make: "대화 만들기",
   confirmSend: "이 요청을 보낼까요?",
   send: "보내기",
+  effort: "추론 강도",
+  effortInfo:
+    "낮추면 답이 빨리 오지만 틀린 내용이 늘 수 있습니다. ChatGPT, OpenAI, Claude, Gemini, OpenRouter의 모델 가운데 기본으로 추론하는 것에만 씁니다.",
+  effort_low: "낮게",
+  effort_medium: "보통",
+  effort_high: "높게",
+  effort_default: "모델 기본값",
   sendWithoutAsking: "묻지 않고 보내기",
   sendWithoutAskingInfo:
     "대화 만들기를 누르면 요청을 바로 보냅니다. 끄면 보낼 내용을 보여 주고 매번 묻습니다.",
@@ -412,6 +426,9 @@ export function isKorean(): boolean {
 }
 export function t(key: Message): string {
   return (isKorean() ? ko : en)[key];
+}
+export function secondsLabel(seconds: number): string {
+  return isKorean() ? `${seconds}초` : `${seconds} s`;
 }
 export function saveLabel(count: number): string {
   return isKorean()
