@@ -26,6 +26,11 @@ interface DesktopHttp {
   createServer(handle: (request: Incoming, response: Outgoing) => void): Server;
 }
 
+/** Obsidian on a computer. Its types do not name this function. */
+interface DesktopWindow {
+  require(module: "http"): DesktopHttp;
+}
+
 const path = "/auth/callback";
 
 export function callbackParams(
@@ -59,7 +64,7 @@ export function callbackParams(
 
 export async function openCallback(signal: AbortSignal, clientId?: string) {
   if (!Platform.isDesktop) throw new AiError("desktopOnly");
-  const http = window.require("http") as DesktopHttp;
+  const http = (window as unknown as DesktopWindow).require("http");
   signal.throwIfAborted();
   const state = random();
   let host = "";
