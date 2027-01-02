@@ -79,7 +79,7 @@ In reading view, use ▶ to play a paragraph, a list item or the whole passage. 
 
 In the note, ▶ plays one line, one dialogue or everything for the word. Commands hide the translations and the furigana; a click shows a single hidden translation.
 
-Listening needs a speech plugin, such as [Selection Aloud](https://github.com/everydaymind/obsidian-selection-aloud) or, on Windows, [Voices via Edge](https://github.com/everydaymind/obsidian-voices-via-edge). Everything else works without one.
+Listening needs a speech plugin, such as [Selection Aloud](https://github.com/everydaymind/obsidian-selection-aloud) or, on Windows and Android, [Voices via Edge](https://github.com/everydaymind/obsidian-voices-via-edge). Everything else works without one.
 
 ## Connect to an AI service
 

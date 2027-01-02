@@ -79,7 +79,7 @@ Obsidian 1.11.5 이상이 필요합니다.
 
 노트에서 ▶를 누르면 한 줄, 대화 하나, 또는 그 단어 전체를 듣습니다. 번역과 후리가나는 명령으로 숨길 수 있고, 숨긴 번역은 눌러서 하나씩 볼 수 있습니다.
 
-들으려면 [Selection Aloud](https://github.com/everydaymind/obsidian-selection-aloud)나 Windows용 [Voices via Edge](https://github.com/everydaymind/obsidian-voices-via-edge) 같은 음성 플러그인이 필요합니다. 나머지 기능은 없어도 됩니다.
+들으려면 [Selection Aloud](https://github.com/everydaymind/obsidian-selection-aloud)나 Windows·Android용 [Voices via Edge](https://github.com/everydaymind/obsidian-voices-via-edge) 같은 음성 플러그인이 필요합니다. 나머지 기능은 없어도 됩니다.
 
 ## AI 연결하기
 
